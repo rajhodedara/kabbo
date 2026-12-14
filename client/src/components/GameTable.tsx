@@ -23,9 +23,9 @@ export interface GameTableProps {
 function getSeatPositionStyle(indexFromLocal: number, totalSeats: number): React.CSSProperties {
   const angleDeg = 90 + (360 * indexFromLocal) / totalSeats;
   const angleRad = (angleDeg * Math.PI) / 180;
-  // Elliptical radii (% of table container) to maximize space on both portrait & landscape
-  const rx = totalSeats >= 5 ? 39 : 37;
-  const ry = totalSeats >= 5 ? 38 : 36;
+  // Elliptical radii (% of table container) with edge clearance for all viewports
+  const rx = totalSeats >= 5 ? 34 : 33;
+  const ry = totalSeats >= 5 ? 32 : 31;
   const leftPct = 50 + rx * Math.cos(angleRad);
   const topPct = 50 + ry * Math.sin(angleRad);
   return {

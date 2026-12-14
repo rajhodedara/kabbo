@@ -262,24 +262,39 @@ body,
 @media (max-height: 450px) and (orientation: landscape) {
   .kabbo-slot,
   .kabbo-slot--compact {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 9px;
+  }
+
+  .kabbo-hand {
+    gap: 2px;
+  }
+
+  .kabbo-hand__base-grid {
+    gap: 2px;
+  }
+
+  .kabbo-hand__penalty-strip {
+    gap: 2px;
+    padding: 1px;
   }
 
   .kabbo-pile {
-    width: 36px;
-    height: 44px;
+    width: 34px;
+    height: 42px;
     font-size: 9px;
   }
 
   .kabbo-seat {
     padding: 2px 4px;
+    gap: 2px;
   }
 
   .kabbo-seat__header {
-    font-size: 10px;
+    font-size: 9px;
   }
 }
 

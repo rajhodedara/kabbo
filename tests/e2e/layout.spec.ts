@@ -70,19 +70,51 @@ test.describe('Kabbo M1 circular table layout', () => {
         const table = page.getByTestId('game-table');
         await expect(table).toBeVisible();
 
-        const centerBox = await page.getByTestId('center-piles').boundingBox();
-        expect(centerBox).not.toBeNull();
+        const tableBox = await table.boundingBox();
+        expect(tableBox).not.toBeNull();
 
-        const slotBoxes = await page.locator('.kabbo-slot--base').evaluateAll((els) =>
+        const seatBoxes = await page.locator('[data-testid^="seat-"]').evaluateAll((els) =>
           els.map((el) => {
             const r = el.getBoundingClientRect();
-            return { width: r.width, height: r.height };
+            return {
+              id: el.getAttribute('data-testid'),
+              left: r.left,
+              top: r.top,
+              right: r.right,
+              bottom: r.bottom,
+            };
           }),
         );
-        expect(slotBoxes.length).toBe(count * 4);
-        for (const b of slotBoxes) {
-          expect(b.width).toBeGreaterThanOrEqual(30);
-          expect(b.height).toBeGreaterThanOrEqual(30);
+        for (const sb of seatBoxes) {
+          expect(sb.left, `${sb.id} left`).toBeGreaterThanOrEqual(tableBox!.x - 1);
+          expect(sb.top, `${sb.id} top`).toBeGreaterThanOrEqual(tableBox!.y - 1);
+          expect(sb.right, `${sb.id} right`).toBeLessThanOrEqual(
+            tableBox!.x + tableBox!.width + 1,
+          );
+          expect(sb.bottom, `${sb.id} bottom`).toBeLessThanOrEqual(
+            tableBox!.y + tableBox!.height + 1,
+          );
+        }
+
+        const slotResults = await page.locator('.kabbo-slot--base').evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const hit = document.elementFromPoint(cx, cy);
+            return {
+              id: el.getAttribute('data-testid'),
+              width: r.width,
+              height: r.height,
+              hitMatches: hit === el || el.contains(hit),
+            };
+          }),
+        );
+        expect(slotResults.length).toBe(count * 4);
+        for (const b of slotResults) {
+          expect(b.width).toBeGreaterThanOrEqual(28);
+          expect(b.height).toBeGreaterThanOrEqual(28);
+          expect(b.hitMatches, `hit test failed for ${b.id}`).toBe(true);
         }
       }
     });
