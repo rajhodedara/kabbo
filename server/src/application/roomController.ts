@@ -31,6 +31,7 @@ export class RoomController {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly socketByPlayer = new Map<string, string>();
   private readonly playerBySocket = new Map<string, string>();
+  private readonly hasBoundEver = new Set<string>();
   private readonly highWaterSeq = new Map<string, number>();
   private readonly dedupBySeat = new Map<string, Map<string, DedupEntry>>();
   private readonly dedupOrderBySeat = new Map<string, string[]>();
@@ -81,6 +82,7 @@ export class RoomController {
       }
       this.socketByPlayer.set(playerId, socketId);
       this.playerBySocket.set(socketId, playerId);
+      this.hasBoundEver.add(playerId);
 
       const transition = apply(
         this.state,
@@ -207,6 +209,24 @@ export class RoomController {
       }
 
       return ack;
+    });
+    this.queue = task.catch(() => {});
+    return task;
+  }
+
+  expireReservation(playerId: string): Promise<void> {
+    const task = this.queue.then(() => {
+      if (this.hasBoundEver.has(playerId) || this.state.phase !== 'LOBBY') return;
+      const transition = apply(
+        this.state,
+        { type: 'EXPIRE_RESERVATION', playerId },
+        this.deps.now(),
+        this.deps.randomInt,
+      );
+      this.state = transition.state;
+      if (transition.accepted) {
+        this.broadcastState(transition.events);
+      }
     });
     this.queue = task.catch(() => {});
     return task;

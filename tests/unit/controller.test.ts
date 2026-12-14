@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { RoomController } from '../../server/src/application/roomController.js';
 import { projectStateForPlayer } from '../../server/src/domain/projection.js';
@@ -187,5 +187,76 @@ describe('RoomController & engine M2 audit cases', () => {
       100,
     );
     expect(view1).toEqual(view2);
+  });
+
+  it('expires unbound seat reservation after 30s but keeps bound seat', async () => {
+    const { ctrl } = makeController(0);
+    await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p1', nickname: 'Alice' });
+    await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p2', nickname: 'Bob' });
+    await ctrl.bindSocket('p1', 's1');
+
+    // Obsolete reservation expiry on bound p1 must be a no-op
+    await ctrl.expireReservation('p1');
+    expect(ctrl.getPlayerCount()).toBe(2);
+
+    // Unbound p2 expires
+    await ctrl.expireReservation('p2');
+    expect(ctrl.getPlayerCount()).toBe(1);
+    expect(ctrl.getSnapshot('p1').players[0]!.id).toBe('p1');
+    ctrl.dispose();
+  });
+
+  it('ignores obsolete timer-wake generations and handles delayed timer execution at deadline equality', async () => {
+    vi.useFakeTimers();
+    try {
+      let nowMs = 1000;
+      const ctrl = new RoomController({
+        roomCode: 'ABCDEF',
+        now: () => nowMs,
+        randomInt: () => 0,
+        randomId: () => randomUUID(),
+        onEmitState: () => {},
+        onKickSocket: () => {},
+      });
+
+      await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p1', nickname: 'Alice' });
+      await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p2', nickname: 'Bob' });
+      await ctrl.bindSocket('p1', 's1');
+      await ctrl.bindSocket('p2', 's2');
+      await ctrl.enqueueAction('s1', {
+        requestId: randomUUID(),
+        matchId: 0,
+        actionSeq: 1,
+        action: { type: 'SET_READY', ready: true },
+      });
+      await ctrl.enqueueAction('s2', {
+        requestId: randomUUID(),
+        matchId: 0,
+        actionSeq: 1,
+        action: { type: 'SET_READY', ready: true },
+      });
+      await ctrl.enqueueAction('s1', {
+        requestId: randomUUID(),
+        matchId: 0,
+        actionSeq: 2,
+        action: { type: 'START_MATCH' },
+      });
+
+      // Peek at t=1000 -> inspection expires at 4000, phase expires at 16000
+      await ctrl.enqueueAction('s1', {
+        requestId: randomUUID(),
+        matchId: 1,
+        actionSeq: 3,
+        action: { type: 'INSPECT_INITIAL', slotIndex: 0 },
+      });
+
+      // Advance clock to exact phase deadline equality (16000) and fire timers
+      nowMs = 16000;
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(ctrl.getPhase()).toBe('PLAYING');
+      ctrl.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

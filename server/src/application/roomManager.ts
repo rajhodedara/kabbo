@@ -12,6 +12,7 @@ export interface RoomEntry {
   roomCode: string;
   controller: RoomController;
   tokens: Map<string, string>; // token -> playerId
+  reservationTimers: Map<string, ReturnType<typeof setTimeout>>;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -55,6 +56,7 @@ export class RoomManager {
       roomCode,
       controller,
       tokens: new Map([[token, playerId]]),
+      reservationTimers: new Map(),
     };
     this.rooms.set(roomCode, entry);
 
@@ -63,6 +65,7 @@ export class RoomManager {
       playerId,
       nickname,
     });
+    this.scheduleReservationExpiry(entry, playerId, token, config?.seatReservationDurationMs ?? 30000);
 
     return { roomCode, playerId, token };
   }
@@ -91,6 +94,7 @@ export class RoomManager {
       playerId,
       nickname,
     });
+    this.scheduleReservationExpiry(entry, playerId, token, 30000);
 
     return { ok: true, session: { roomCode: entry.roomCode, playerId, token } };
   }
@@ -105,9 +109,28 @@ export class RoomManager {
 
   disposeAll(): void {
     for (const entry of this.rooms.values()) {
+      for (const t of entry.reservationTimers.values()) clearTimeout(t);
+      entry.reservationTimers.clear();
       entry.controller.dispose();
     }
     this.rooms.clear();
+  }
+
+  private scheduleReservationExpiry(
+    entry: RoomEntry,
+    playerId: string,
+    token: string,
+    delayMs: number,
+  ): void {
+    const timer = setTimeout(() => {
+      entry.reservationTimers.delete(playerId);
+      void entry.controller.expireReservation(playerId).then(() => {
+        if (entry.controller.getSnapshot(playerId).players.every((p) => p.id !== playerId)) {
+          entry.tokens.delete(token);
+        }
+      });
+    }, delayMs);
+    entry.reservationTimers.set(playerId, timer);
   }
 
   private generateUniqueCode(): string {

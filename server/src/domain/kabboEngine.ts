@@ -133,6 +133,30 @@ export function apply(
       break;
     }
 
+    case 'EXPIRE_RESERVATION': {
+      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
+      const idx = settled.players.findIndex((p) => p.id === command.playerId);
+      if (idx === -1) return reject(settled, 'UNAUTHORIZED');
+      const remaining = settled.players.filter((p) => p.id !== command.playerId);
+      // Reassign host to earliest joined if the host reservation expired
+      const hasHost = remaining.some((p) => p.isHost);
+      const nextPlayers =
+        !hasHost && remaining.length > 0
+          ? remaining.map((p, i) => (i === 0 ? { ...p, isHost: true } : p))
+          : remaining;
+      result = {
+        state: {
+          ...settled,
+          stateRevision: settled.stateRevision + 1,
+          players: nextPlayers,
+        },
+        accepted: true,
+        reason: 'OK',
+        events: [],
+      };
+      break;
+    }
+
     case 'SET_CONNECTED': {
       const exists = settled.players.some((p) => p.id === command.playerId);
       if (!exists) return reject(settled, 'UNAUTHORIZED');

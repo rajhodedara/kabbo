@@ -57,6 +57,7 @@ export interface InternalGameState {
 
 export type Command =
   | { type: 'JOIN_LOBBY'; playerId: string; nickname: string }
+  | { type: 'EXPIRE_RESERVATION'; playerId: string }
   | { type: 'SET_CONNECTED'; playerId: string; connected: boolean }
   | { type: 'SET_READY'; playerId: string; ready: boolean }
   | { type: 'START_MATCH'; playerId: string }
