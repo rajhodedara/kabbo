@@ -1,0 +1,55 @@
+import type { ProjectedGameState } from '@kabbo/shared';
+import type { InternalGameState } from './model.js';
+
+export function projectStateForPlayer(
+  state: InternalGameState,
+  viewerId: string,
+  nowMs: number,
+): ProjectedGameState {
+  const topDiscard =
+    state.discardPile.length > 0
+      ? {
+          suit: state.discardPile[state.discardPile.length - 1]!.suit,
+          rank: state.discardPile[state.discardPile.length - 1]!.rank,
+        }
+      : null;
+
+  const activeInspections = state.activeInspections
+    .filter((insp) => insp.viewerId === viewerId && nowMs < insp.expiresAtMs)
+    .map((insp) => ({
+      inspectionId: insp.inspectionId,
+      card: { suit: insp.card.suit, rank: insp.card.rank },
+      source: insp.source,
+      targetPlayerId: insp.targetPlayerId,
+      slotIndex: insp.slotIndex,
+      expiresAtMs: insp.expiresAtMs,
+    }));
+
+  return {
+    roomCode: state.roomCode,
+    matchId: state.matchId,
+    stateRevision: state.stateRevision,
+    phase: state.phase,
+    serverNowMs: nowMs,
+    viewerId,
+    players: state.players.map((p) => ({
+      id: p.id,
+      nickname: p.nickname,
+      connected: p.connected,
+      ready: p.ready,
+      abandoned: p.abandoned,
+      isHost: p.isHost,
+      peekDone: p.peekDone,
+      slots: p.slots.map((s) => ({
+        slotIndex: s.slotIndex,
+        occupied: s.card !== null,
+      })),
+    })),
+    drawCount: state.drawPile.length,
+    topDiscard,
+    currentTurnPlayerId: state.currentTurnPlayerId,
+    peekDeadlineMs: state.peekDeadlineMs,
+    turnDeadlineMs: state.turnDeadlineMs,
+    activeInspections,
+  };
+}

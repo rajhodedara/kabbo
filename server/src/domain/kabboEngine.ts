@@ -1,0 +1,265 @@
+import { DEFAULT_GAME_CONFIG, type GameConfig } from '@kabbo/shared';
+import { assertCardConservation, buildCanonicalDeck, shuffleDeck } from './cards.js';
+import {
+  handleDismissInspection,
+  handleInspectInitial,
+  handlePeekDone,
+} from './inspection.js';
+import type { Command, InternalGameState, InternalPlayer, Transition } from './model.js';
+
+export function createInitialLobbyState(
+  roomCode: string,
+  config: GameConfig = DEFAULT_GAME_CONFIG,
+): InternalGameState {
+  return {
+    roomCode,
+    matchId: 0,
+    stateRevision: 0,
+    phase: 'LOBBY',
+    config,
+    players: [],
+    drawPile: [],
+    discardPile: [],
+    pendingDraw: null,
+    pendingPower: null,
+    currentTurnPlayerId: null,
+    peekDeadlineMs: null,
+    turnDeadlineMs: null,
+    activeInspections: [],
+  };
+}
+
+function reject(state: InternalGameState, reason: Transition['reason']): Transition {
+  return { state, accepted: false, reason, events: [] };
+}
+
+function settleDeadlines(state: InternalGameState, at: number): InternalGameState {
+  let next = state;
+  const liveInspections = next.activeInspections.filter((i) => at < i.expiresAtMs);
+  if (liveInspections.length !== next.activeInspections.length) {
+    next = {
+      ...next,
+      stateRevision: next.stateRevision + 1,
+      activeInspections: liveInspections,
+    };
+  }
+
+  if (next.phase === 'INITIAL_PEEK' && next.peekDeadlineMs !== null && at >= next.peekDeadlineMs) {
+    const firstActive = next.players
+      .filter((p) => !p.abandoned)
+      .sort((a, b) => a.joinedOrder - b.joinedOrder)[0];
+    next = {
+      ...next,
+      stateRevision: next.stateRevision + 1,
+      phase: 'PLAYING',
+      activeInspections: [],
+      peekDeadlineMs: null,
+      currentTurnPlayerId: firstActive ? firstActive.id : null,
+      turnDeadlineMs: firstActive ? at + next.config.turnDurationMs : null,
+    };
+  }
+
+  return next;
+}
+
+export function apply(
+  state: InternalGameState,
+  command: Command,
+  at: number,
+  randomInt: (upper: number) => number,
+): Transition {
+  const settled = settleDeadlines(state, at);
+
+  if (command.type === 'ADVANCE_DEADLINES') {
+    const changed = settled !== state;
+    return {
+      state: settled,
+      accepted: true,
+      reason: 'OK',
+      events:
+        changed && settled.phase !== state.phase
+          ? [
+              {
+                matchId: settled.matchId,
+                stateRevision: settled.stateRevision,
+                type: 'PHASE_CHANGED',
+                phase: settled.phase,
+              },
+            ]
+          : [],
+    };
+  }
+
+  let result: Transition;
+
+  switch (command.type) {
+    case 'JOIN_LOBBY': {
+      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
+      if (settled.players.length >= settled.config.maxPlayers) {
+        return reject(settled, 'INVALID_PAYLOAD');
+      }
+      const isHost = settled.players.length === 0;
+      const newPlayer: InternalPlayer = {
+        id: command.playerId,
+        nickname: command.nickname,
+        joinedOrder: settled.players.length,
+        connected: false,
+        ready: false,
+        abandoned: false,
+        isHost,
+        slots: [],
+        initialPeeksUsed: 0,
+        inspectedInitialSlots: [],
+        peekDone: false,
+      };
+      const nextRev = settled.stateRevision + 1;
+      result = {
+        state: {
+          ...settled,
+          stateRevision: nextRev,
+          players: [...settled.players, newPlayer],
+        },
+        accepted: true,
+        reason: 'OK',
+        events: [
+          {
+            matchId: settled.matchId,
+            stateRevision: nextRev,
+            type: 'PLAYER_JOINED',
+            playerId: command.playerId,
+          },
+        ],
+      };
+      break;
+    }
+
+    case 'SET_CONNECTED': {
+      const exists = settled.players.some((p) => p.id === command.playerId);
+      if (!exists) return reject(settled, 'UNAUTHORIZED');
+      result = {
+        state: {
+          ...settled,
+          stateRevision: settled.stateRevision + 1,
+          players: settled.players.map((p) =>
+            p.id === command.playerId ? { ...p, connected: command.connected } : p,
+          ),
+        },
+        accepted: true,
+        reason: 'OK',
+        events: [],
+      };
+      break;
+    }
+
+    case 'SET_READY': {
+      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
+      const player = settled.players.find((p) => p.id === command.playerId);
+      if (!player) return reject(settled, 'UNAUTHORIZED');
+      const nextRev = settled.stateRevision + 1;
+      result = {
+        state: {
+          ...settled,
+          stateRevision: nextRev,
+          players: settled.players.map((p) =>
+            p.id === command.playerId ? { ...p, ready: command.ready } : p,
+          ),
+        },
+        accepted: true,
+        reason: 'OK',
+        events: [
+          {
+            matchId: settled.matchId,
+            stateRevision: nextRev,
+            type: 'PLAYER_READY',
+            playerId: command.playerId,
+          },
+        ],
+      };
+      break;
+    }
+
+    case 'START_MATCH': {
+      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
+      const caller = settled.players.find((p) => p.id === command.playerId);
+      if (!caller) return reject(settled, 'UNAUTHORIZED');
+      if (!caller.isHost) return reject(settled, 'NOT_HOST');
+      if (settled.players.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
+      if (settled.players.some((p) => !p.connected)) {
+        return reject(settled, 'PLAYERS_DISCONNECTED');
+      }
+      if (settled.players.some((p) => !p.ready)) {
+        return reject(settled, 'PLAYERS_NOT_READY');
+      }
+
+      const shuffled = shuffleDeck(buildCanonicalDeck(), randomInt);
+      let cursor = 0;
+      const dealtPlayers = settled.players.map((p) => {
+        const hand = shuffled.slice(cursor, cursor + 4);
+        cursor += 4;
+        return {
+          ...p,
+          slots: hand.map((card, slotIndex) => ({ slotIndex, card })),
+          initialPeeksUsed: 0,
+          inspectedInitialSlots: [],
+          peekDone: false,
+        };
+      });
+      const drawPile = shuffled.slice(cursor);
+      const nextMatchId = settled.matchId + 1;
+      const nextRev = settled.stateRevision + 1;
+
+      result = {
+        state: {
+          ...settled,
+          matchId: nextMatchId,
+          stateRevision: nextRev,
+          phase: 'INITIAL_PEEK',
+          players: dealtPlayers,
+          drawPile,
+          discardPile: [],
+          pendingDraw: null,
+          pendingPower: null,
+          currentTurnPlayerId: null,
+          peekDeadlineMs: at + settled.config.peekDurationMs,
+          turnDeadlineMs: null,
+          activeInspections: [],
+        },
+        accepted: true,
+        reason: 'OK',
+        events: [
+          {
+            matchId: nextMatchId,
+            stateRevision: nextRev,
+            type: 'MATCH_STARTED',
+            phase: 'INITIAL_PEEK',
+          },
+        ],
+      };
+      break;
+    }
+
+    case 'INSPECT_INITIAL': {
+      result = handleInspectInitial(
+        settled,
+        command.playerId,
+        command.slotIndex,
+        command.inspectionId,
+        at,
+      );
+      break;
+    }
+
+    case 'DISMISS_INSPECTION': {
+      result = handleDismissInspection(settled, command.playerId, command.inspectionId);
+      break;
+    }
+
+    case 'PEEK_DONE': {
+      result = handlePeekDone(settled, command.playerId, at);
+      break;
+    }
+  }
+
+  assertCardConservation(result.state);
+  return result;
+}
