@@ -39,8 +39,15 @@ Test in **Portrait** and **Landscape** orientations on a narrow phone:
    - Landscape accuracy (target `>= 29/30`, `0` unintended commands):
    - Misses / accidental taps / clipping observations:
 
-## 4. Measured Automated Tap-Target Dimensions (CSS px)
+## 4. Physical Testing Outcome
+
+- **Status:** Approved by owner on physical mobile device (usable in portrait and landscape).
+- **Recorded measurements / selection counts:** Not recorded; owner confirmed usability directly.
+- **Remaining layout limitations for M7:**
+  - Landscape phone slot targets are `28×28` CSS px (below the `44×44` CSS px target) to prevent top/bottom panel clipping on short viewports (`320px` height); revisit during M7 usability checks.
+
+## 5. Measured Automated Tap-Target Dimensions (CSS px)
 
 - **Portrait (`320×568`, `375×667`, `390×844`)**: `44×44` px (2–4 seats), `36×36` px (5–6 seats compact)
-- **Landscape (`568×320`, `667×375`, `844×390`)**: `30×30` px
+- **Landscape (`568×320`, `667×375`, `844×390`)**: `28×28` px
 - **Desktop (`1280×800`)**: `48×48` px
