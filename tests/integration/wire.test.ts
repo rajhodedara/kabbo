@@ -77,5 +77,31 @@ describe('wire hidden-information & M2 exit gate', () => {
     expect(finalGuestState.drawCount).toBe(44);
     expect(finalGuestState.currentTurnPlayerId).toBe(host.playerId);
     expect(finalGuestState.activeInspections).toEqual([]);
+
+    // Leak-checker helper: detects any unauthorized face in observer state
+    const assertNoForeignFaces = (st: ProjectedGameState, viewerId: string) => {
+      for (const insp of st.activeInspections) {
+        if (insp.targetPlayerId !== viewerId && insp.card) {
+          throw new Error(`LEAK_DETECTED:${insp.targetPlayerId}`);
+        }
+      }
+    };
+    expect(() => assertNoForeignFaces(finalGuestState, guest.playerId)).not.toThrow();
+
+    // Deliberate unauthorized-face injection proves the checker detects leaks
+    const injected: ProjectedGameState = {
+      ...finalGuestState,
+      activeInspections: [
+        {
+          inspectionId: 'fake',
+          card: { suit: 'spades', rank: 1 },
+          source: 'INITIAL',
+          targetPlayerId: host.playerId,
+          slotIndex: 0,
+          expiresAtMs: 999999,
+        },
+      ],
+    };
+    expect(() => assertNoForeignFaces(injected, guest.playerId)).toThrow('LEAK_DETECTED');
   });
 });

@@ -69,5 +69,12 @@ describe('cards & 52-card conservation', () => {
       drawPile: [deck[0]!, ...deck.slice(0, 51)],
     };
     expect(() => assertCardConservation(dupState)).toThrow();
+
+    // Substituted invalid card (52 count with invalid rank/suit)
+    const subState: InternalGameState = {
+      ...baseState,
+      drawPile: [{ id: 'spades:99', suit: 'spades', rank: 99 as unknown as 1 }, ...deck.slice(1)],
+    };
+    expect(() => assertCardConservation(subState)).toThrow();
   });
 });

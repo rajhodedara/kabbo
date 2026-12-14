@@ -5,6 +5,9 @@ export type { InternalCard };
 
 const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS: readonly Rank[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const CANONICAL_KEYS = new Set<string>(
+  SUITS.flatMap((s) => RANKS.map((r) => `${s}:${r}`)),
+);
 
 export function buildCanonicalDeck(): InternalCard[] {
   const deck: InternalCard[] = [];
@@ -40,6 +43,9 @@ export function assertCardConservation(state: InternalGameState): void {
   const seen = new Set<string>();
   const record = (card: InternalCard) => {
     const key = `${card.suit}:${card.rank}`;
+    if (!CANONICAL_KEYS.has(key)) {
+      throw new Error(`INVARIANT_INVALID_CARD:${key}`);
+    }
     if (seen.has(key)) {
       throw new Error(`INVARIANT_DUPLICATE_CARD:${key}`);
     }

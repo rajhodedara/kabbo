@@ -55,6 +55,14 @@ describe('lobby & initial peek integration', () => {
     };
     expect(created.roomCode).toMatch(/^[A-Z0-9]{6}$/);
     expect(created.sessionToken).toHaveLength(64);
+
+    // >4 KiB payload -> 413
+    const hugeRes = await fetch(`${baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: 'A'.repeat(5000) }),
+    });
+    expect(hugeRes.status).toBe(413);
   });
 
   it('enforces readiness, start authority, 2-peek limit, dismissal, and dedup', async () => {
