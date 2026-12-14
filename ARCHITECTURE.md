@@ -1,8 +1,8 @@
 # Kabbo — System Architecture (`ARCHITECTURE.md`)
 
-**Status:** Proposed MVP Architecture for Review & Approval  
+**Status:** Approved MVP design target · implementation and verification pending  
 **Stack:** Node.js LTS + TypeScript + Socket.IO (Backend) | React + Vite + TypeScript (Frontend)  
-**References:** [PROJECT_IDEA.md](file:///d:/Kabbo/PROJECT_IDEA.md), [UI_UX_SPEC.md](file:///d:/Kabbo/UI_UX_SPEC.md), [TECH_STACK.md](file:///d:/Kabbo/TECH_STACK.md), [POC_RESULTS.md](file:///d:/Kabbo/POC_RESULTS.md)
+**References** — [Canonical requirements](REQUIREMENTS.md), [execution plan](PLAN.md), [UI](UI_UX_SPEC.md), [stack](TECH_STACK.md), [historical spike results](POC_RESULTS.md).
 
 ---
 
@@ -35,7 +35,7 @@ flowchart TB
 ```
 
 **Why this fits:**
-- **Zero distributed-state complexity:** No Redis, no database, and no cross-process locks are needed for 100 CCU / 50 rooms.
+- **Zero distributed-state complexity:** Use one writer per room in a single process. Verify the 100 CCU / 50 room target in M8.
 - **Deterministic concurrency:** Every room owns an isolated `RoomController` with an explicit sequential promise queue, eliminating async race conditions during concurrent bursts.
 - **Strict inward dependencies:** `ENG` never imports `socket.io`, `node:http`, `setTimeout`, or session-token logic.
 
@@ -48,14 +48,14 @@ flowchart TB
 | **`packages/shared`** | Canonical TypeScript types for `Card`, `ProjectedGameState`, `ClientAction`, `ServerEvent`, `GameConfig`, and error codes. | None (pure types & constants) |
 | **`server/domain` (Pure Engine)** | Game rules, state transitions, 52-card conservation assertion, scoring, `projectStateForPlayer()`, and `RngPort` interface. | `packages/shared` only |
 | **`server/application` (`RoomController`, `RoomManager`)** | Per-room FIFO command queue, `requestId` deduplication, guest session tokens, seat-ownership revalidation, timer scheduling (`setTimeout`), room TTL/cleanup. | `packages/shared`, `server/domain`, Node `crypto` |
-| **`server/adapters` (`http`, `socket.io`, `logger`)** | HTTP room creation/lookup, Socket.IO handshake auth, per-socket `state` emission, targeted `inspect_result` delivery, `/health` metrics. | `packages/shared`, `server/application`, `socket.io` |
+| **`server/adapters` (`http`, `socket.io`, `logger`)** | HTTP room creation/lookup, Socket.IO handshake auth, per-socket `state` emission, strict Zod validation, `/health` metrics. | `packages/shared`, `server/application`, `socket.io`, `zod` |
 | **`client/` (React + Vite)** | Responsive circular table UI, local 3s inspection countdown display, optimistic-free server-confirmed animations, reconnection token persistence, accessibility/reduced-motion. | `packages/shared`, `socket.io-client` |
 
 ---
 
-## 3. Proposed Project Directory Structure
+## 3. Target Project Directory Structure
 
-A simple npm/pnpm workspace monorepo with three packages (`shared`, `server`, `client`):
+A simple npm workspace monorepo with three packages (`shared`, `server`, `client`):
 
 ```text
 kabbo/
@@ -76,7 +76,7 @@ kabbo/
 │       │   ├── kabboEngine.ts    # Pure state machine & conservation checks
 │       │   ├── projection.ts     # projectStateForPlayer() & leak-free views
 │       │   ├── scoring.ts        # Ace=-1, K♥=0, J/Q/K=10, 2-10=face
-│       │   └── rng.ts            # RngPort + crypto.randomInt prod adapter
+│       │   └── rng.ts            # RngPort function type only, injected at server entry
 │       ├── application/
 │       │   ├── roomController.ts # Serialized queue, timers, sessions, dedup
 │       │   └── roomManager.ts    # Invite codes, room creation, idle/ended TTL
@@ -109,116 +109,87 @@ kabbo/
 ```mermaid
 stateDiagram-v2
     [*] --> LOBBY: Room Created
-    LOBBY --> INITIAL_PEEK: Host starts (>=2 ready players)
-    INITIAL_PEEK --> PLAYING: All ready OR 15s peek timer expires
-
+    LOBBY --> INITIAL_PEEK: Host starts with at least two, all connected and ready
+    INITIAL_PEEK --> PLAYING: All active seats done or peek timeout
     state PLAYING {
-        [*] --> AWAIT_DRAW: Turn starts (pre-draw lock 1.5s)
-        AWAIT_DRAW --> PENDING_DRAW: DRAW
-        AWAIT_DRAW --> TURN_END: Pre-draw CALL_KABBO (after lock)
-        PENDING_DRAW --> ACTION_DONE: EXCHANGE_DRAWN / DISCARD_DRAWN
-        PENDING_DRAW --> PENDING_POWER: USE_POWER (J / Q / K)
-        PENDING_POWER --> ACTION_DONE: J/Q inspect OR K swap/skip
-        ACTION_DONE --> TURN_END: END_TURN / Post-action CALL_KABBO / 3s Post-Action or 30s Turn Timeout
+        [*] --> AWAIT_DRAW
+        AWAIT_DRAW --> PENDING_DRAW: DRAW after any lock
+        AWAIT_DRAW --> TURN_END: Legal pre-draw call
+        PENDING_DRAW --> ACTION_DONE: Exchange or discard
+        PENDING_DRAW --> PENDING_POWER: Use power
+        PENDING_POWER --> ACTION_DONE: Resolve power or discard if no target
+        ACTION_DONE --> TURN_END: End, legal call or deadline
+        TURN_END --> AWAIT_DRAW: Another turn remains
     }
-
-    PLAYING --> FINAL_BURST_WAIT: Last final-round turn ends with open burst window
-    PLAYING --> ENDED: Last final-round turn ends (no open burst) OR deck exhausted on draw OR <=1 active player
-    FINAL_BURST_WAIT --> ENDED: 3s final burst timer expires (and any pending transfer resolves)
-    ENDED --> INITIAL_PEEK: Host starts REMATCH (>=2 opted-in ready players)
-    ENDED --> LOBBY: Return to lobby
+    PLAYING --> FINAL_BURST_WAIT: Last final turn ends with normal discard, claimed or unclaimed
+    PLAYING --> ENDED: No last discard or impossible draw after settlement
+    FINAL_BURST_WAIT --> ENDED: Window expired and mandatory work settled
+    ENDED --> INITIAL_PEEK: Eligible host starts with at least two eligible seats
 ```
 
-**Cross-cutting Substates & Scoped Identifiers:**
-- **Scoped IDs & Monotonic Revision:** Every match has a unique `matchId`, every turn has `turnId`, every burst opportunity has `discardId`, every transfer has `transferId`, and every authoritative snapshot carries a monotonically increasing `stateRevision`. Delayed commands or obsolete timer callbacks referencing an old ID are rejected safely.
-- **`burstWindow` Lifecycle:** Explicitly tracks `status: 'UNCLAIMED' | 'CLAIMED_OPEN' | 'EXPIRED'`, `discardId`, `card`, `claimedByPlayerId`, and `expiresAtMs`.
-  - `UNCLAIMED`: First matching burst succeeds; mismatch incurs 1 penalty card and leaves `UNCLAIMED`.
-  - `CLAIMED_OPEN`: Another player already succeeded on this `discardId` and the next player has not drawn (or `FINAL_BURST_WAIT` has not expired) -> any burst attempt incurs 1 late penalty card.
-  - `EXPIRED`: Next player drew, pre-draw Kabbo called, or `FINAL_BURST_WAIT` expired -> attempts are rejected without penalty. Chain bursting is never permitted, and expired opportunities never reopen.
-- **`pendingTransfer`:** `{ transferId, fromPlayerId, toPlayerId, targetSlotIndex, expiresAtMs, pausedTurnRemainingMs }` — pauses the active turn timer and post-action decision timer while blocking conflicting actions until resolved or 10s timeout. All pending transfers and penalties resolve before final scoring.
-- **`activeInspections`:** Per-player map of active private inspections (`{ source, targetPlayerId, slotIndex, card, expiresAtMs }`) capped at configurable `3000ms`, cleared on `DISMISS_INSPECTION` or expiration.
+Forfeit can end any active phase after settlement. Return to lobby is per seat. Do not reset the entire room when one player withdraws.
+
+- **Initial peek.** Track distinct used slots, done flag and independent grants per seat. Reject repeated slots and a third selection. Dismissal removes one grant without refund. PEEK_DONE revokes that player's initial views immediately. Phase exit removes all initial grants before first play projection. Earliest-joined active seat starts without a lock.
+- **Normal action.** Move the drawn card between exclusive locations. Exchange publishes only the displaced face. Jack at zero is unavailable. Queen or King without targets discards normally. King stores the inspected target and original card identity separately from inspection visibility, rechecking both players and slots before swap. The swap choice survives face expiry. Timeout uses no hidden strategy.
+- **Opportunity.** Normal discard creates UNCLAIMED and starts the 1500ms lock. Only a successful rank match changes it to CLAIMED_OPEN. Reveal and stack the burst card without chaining. Keep physical top on recycling and track the original discardId and status separately. Draw, pre-draw call or final expiry changes the opportunity to EXPIRED. Post-action call preserves it. Build the final queue clockwise from after the caller, excluding caller and abandoned seats. Caller remains burst-eligible.
+- **Transfer.** Reserve the exact hole. Auto-give a sole card, otherwise permit the giver to choose or sample uniformly from occupied slots at 10s. Empty the giver slot. Block conflicting actions. Late attempts remain possible under §8. No transferred face is public.
 
 ---
 
-## 5. Authoritative State Model & Per-Player Projection
+## 5. State and publication boundary
 
-### Server-Only Authoritative State (`InternalGameState`)
-Contains the full 52-card truth:
-- `drawPile: Card[]` (exact shuffled order)
-- `discardPile: DiscardEntry[]`
-- `players[].slots: { slotIndex: number, card: Card | null }[]`
-- `pendingDraw: { playerId, card } | null`
-- `pendingPower: { playerId, powerType, powerCard, inspectedTarget } | null`
-- `activeInspections: Record<string, ActiveInspection>` (each with `expiresAtMs`)
-- `burstWindow`, `pendingTransfer`, `kabboCallerId`, `finalTurnsRemaining`, `scores`, `winnerIds`
+Server-only InternalGameState holds config, roster with join order and stable seat/slot indices, deadlines, peek usage, current phase and substate, caller, final queue, scores and winners. Enforce the exact standard deck across drawPile, discardPile, pendingDraw, pendingPower and occupied slots. Grant records and opportunity metadata reference cards without adding inventory. Keep tokens, ownership, receipts and timer handles outside the engine.
 
-### Per-Player Sanitized Projection (`projectStateForPlayer(state, playerId, nowMs)`)
-Internal state types (`InternalGameState`, `drawPile`, full `Card` arrays) remain strictly server-only. Every broadcast constructs an **explicit allowlisted** `ProjectedGameState` object (with monotonic `stateRevision` and `matchId`):
-1. **Deck:** Only `drawPileCount: number` is ever included.
-2. **Player Slots:** For all phases except `ENDED`, slots expose `{ slotIndex, occupied: boolean }` only—**never** `card`. In `ENDED`, remaining cards of non-abandoned players are revealed.
-3. **Pending Draw:** `myPendingDraw` is populated **only** when `pendingDraw.playerId === playerId`; all other players receive `null`.
-4. **Private Inspections:** If `activeInspections[playerId]` exists and `nowMs < expiresAtMs`, the projection includes `activeInspection: { source, targetPlayerId, slotIndex, card, expiresAtMs }`; if `nowMs >= expiresAtMs`, it is omitted and purged. **Never** included for other players, and **never** replayed once expired.
+- Track room-scoped monotonic stateRevision, numeric matchId (initial lobby 0), turnId and distinct discardId, transferId and inspectionId within a match. Never infer opportunity identity from the current top card.
+- Store activeInspections per viewer keyed by inspectionId. Each grant contains source, targetPlayerId, slotIndex, original face and absolute expiresAtMs. Cap initial grants at the phase deadline. Never resolve an old grant against a replacement card.
+- Construct `projectStateForPlayer(state, playerId, nowMs)` by allowlist at actual send time for the current owner only. Include serverNowMs, IDs, revision, phase, legal controls, public seat/status information, countdowns, draw count, public top, opportunity and transfer metadata. Slots contain only slotIndex and occupied until ENDED. Only then publish remaining eligible hands, scores and winners. No hidden IDs, deck order, premature power rank or target hints.
+- Send myPendingDraw only to drawer, null elsewhere. Include activeInspections as a viewer-only array filtered by current authorization and `nowMs < expiresAtMs`. Return an empty array otherwise. Remove expired grants through queued transitions. Projection itself is pure. Never replay an inspection via another event, receipt or reconnect buffer.
 
----
+## 6. HTTP and Socket.IO contracts
 
-## 6. Client–Server Message Contracts
+Validate all untrusted inputs with strict Zod schemas including nested variants. Cap body and packet size before parsing. Limit origins at HTTP and upgrade, throttle per IP and seat, bound queues. Reject client-supplied actor, roster, seed, configuration and internal commands. Use safe reason codes.
 
-### HTTP Endpoints (Pre-Socket Lobby Bootstrap)
-- `POST /api/rooms` `{ nickname }` → `201 { roomCode, playerId, sessionToken }`
-- `POST /api/rooms/:roomCode/join` `{ nickname }` → `200 { roomCode, playerId, sessionToken }`
-- `GET /health` → `200 { status, rssBytes, roomsCount, activeConnections, eventLoopLagP99Ms }`
+- POST /api/rooms and POST /api/rooms/:roomCode/join take nickname and optional preset avatar ID. Return only the joining seat's {roomCode, playerId, sessionToken} with no-store, status 201 and 200 respectively. GET /health provides public liveness only.
+- Socket auth uses {roomCode, playerId, sessionToken}. On successful bind send fresh state with nextActionSeq for that seat. The action envelope requires {requestId, matchId, actionSeq, action}. Use UUID requestId and positive safe integer actionSeq. Require the following additional fields according to verb.
 
-### Socket.IO Handshake & Events
-- **Handshake `auth`:** `{ roomCode, playerId, sessionToken }`
-- **Client → Server:**
-  - `action` `{ requestId: string, matchId?: string, turnId?: number, action: ClientAction }` (validated at runtime via **Zod**) with Socket.IO **`ack` callback** `({ accepted: boolean, duplicate?: boolean, reason?: string, stateRevision?: number })`
-  - `ClientAction` union: `SET_READY`, `START_MATCH`, `INSPECT_INITIAL`, `PEEK_DONE`, `DISMISS_INSPECTION`, `DRAW`, `EXCHANGE_DRAWN`, `DISCARD_DRAWN`, `USE_POWER`, `POWER_INSPECT`, `KING_SWAP`, `KING_SKIP`, `BURST_ATTEMPT` (`discardId`), `TRANSFER_CARD` (`transferId`), `CALL_KABBO`, `END_TURN`, `OPT_IN_REMATCH`, `RETURN_TO_LOBBY`, `LEAVE_ROOM`.
-  - **Edge-case power contracts:** If a power has no valid target (e.g., Jack at 0 cards is rejected; Queen/King when all opponents have 0 cards), the power card is discarded normally without an inspection step. `KING_SWAP` revalidates that both the inspected opponent slot and chosen own slot are still occupied before swapping.
-- **Server → Client (Unicast to `playerId`'s active socket):**
-  - `state` `ProjectedGameState` (includes `matchId`, `turnId`, `stateRevision`, and allowlisted fields)
-  - `inspect_result` `{ matchId, source, targetPlayerId, slotIndex, card, expiresAtMs }` (unicast only on legal inspection; never replayed if expired)
-  - `kicked` `{ reason: 'REPLACED_BY_NEW_SESSION' | 'ROOM_CLOSED' }`
-- **Server → Room (`io.to(roomCode)`):**
-  - `public_event` `{ eventId, matchId, stateRevision, type, payload }` (used strictly for non-blocking animations and brief toast notifications, deduplicated on client by `eventId` + `matchId` so old-match events never replay on rematches).
+| Scope | Actions and fields |
+|---|---|
+| Room / current epoch | SET_READY(ready), START_MATCH, OPT_IN_REMATCH, RETURN_TO_LOBBY, LEAVE_ROOM |
+| Inspection | INSPECT_INITIAL(slotIndex), PEEK_DONE, DISMISS_INSPECTION(inspectionId) |
+| Turn, require turnId | DRAW, DISCARD_DRAWN, EXCHANGE_DRAWN(slotIndex), USE_POWER, POWER_INSPECT(targetPlayerId, slotIndex), KING_SWAP(ownSlotIndex), KING_SKIP, END_TURN, CALL_KABBO |
+| Opportunity | BURST_ATTEMPT(discardId, targetPlayerId, slotIndex) across handoff, independent of turnId and current revision |
+| Transfer | TRANSFER_CARD(transferId, slotIndex) |
 
----
+Use turnId at envelope level where required. Other verb arguments belong to action. Derive actor from authenticated seat. Unicast state, action acknowledgments and kicked reason. Allowlist public_event {eventId, matchId, stateRevision, type, payload} to current participants for effects only. No raw engine objects or private inspection event.
 
-## 7. Command Serialization, Timer Scheduling & Burst Arbitration
+## 7. Ordering and deadlines
 
-1. **Ingress Timestamp & Queue Serialization:** `RoomController` stamps `receivedAtMs = Date.now()` and a monotonic `ingressSeq` at server ingress, then chains every client action, connection event, and timer callback onto a single per-room promise queue (`this.queue = this.queue.then(..., err => ...)`). Unexpected errors inside a queued task are caught, logged, and never permanently break/poison the room's promise chain.
-2. **In-Queue Revalidation & Obsolete Timer Rejection:** When a queued command executes, `RoomController` revalidates `(playerId, socket.id)` seat ownership, permissions, and `matchId`/`turnId` freshness. Timer callbacks capture `{ matchId, turnId, timerToken }` and are silently ignored if stale when they execute. Player commands and timer expirations share the exact same FIFO queue, guaranteeing deterministic ordering.
-3. **Timer Pause/Resume Table During Mandatory Transfer:**
-   - **Paused:** Active `turnDeadlineMs` and `postActionDeadlineMs` (remaining ms saved and restored on transfer completion).
-   - **Active (NOT paused):** `transfer.expiresAtMs` (10s), `grace:<playerId>` (90s disconnect grace), `activeInspections` (3s).
-   - **Post-Action Decision Window:** Completing a normal turn action starts a configurable `3s` post-action window (`END_TURN` or `CALL_KABBO`), capped by `turnDeadlineMs`. When it expires, the turn ends automatically while preserving any open burst window and the `1.5s` pre-draw lock.
+1. Stamp each ingress synchronously with monotonic server time and room sequence before asynchronous work. Serialize joins, starts, binds, disconnects, actions and wakes in one room FIFO. Never await network acknowledgments inside it. Catch failures without poisoning the queue. Stop corrupted rooms before publishing.
+2. Schedule the earliest live deadline. A callback only wakes the queue, guarded by room generation, epoch and timer version. Before each input settle deadlines through its ingress time chronologically. At equality expire grants/windows first, settle due transfers and simultaneous departures, then process still-current phase or turn deadlines once. A lock permits action at equality. Recheck scope after every settlement.
+3. On normal completion set post deadline to min(turn deadline, completion + 3000ms), including final turns. Allow END_TURN or an unused legal call. Expiry hands off without restarting lock or closing the opportunity. Turn timeout auto-draws and discards, discards pending draw, skips unresolved power and discards it, or ends a completed turn. Never auto-call.
+4. Transfer stores both remaining turn and post budgets. Restore only for the same live turn. Grace, inspection, lock, transfer and final clocks continue. When the last final turn ends after a normal discard, start a fresh 3000ms wait even if claimed. On expiry close bursts immediately. Await outstanding mandatory settlement before scoring. All durations use GameConfig.
 
-## 8. Idempotency and Request Deduplication
+## 8. Retry safety and outcomes
 
-- Every client `action` carries a client-generated UUID `requestId`.
-- `RoomController` stores `{ requestId -> ActionAck }` (the **exact original outcome**, not blindly `accepted: true`) in a bounded FIFO/LRU map (max 500 entries per player, cleared on new `matchId`).
-- Repeated `requestId`s return `{ ...originalOutcome, duplicate: true }` without re-executing `kabboEngine`. Requests carrying an old `matchId` are rejected cleanly without mutating the new match.
+- Allocate actionSeq at send time in ascending order per seat and match. Emit immediately on the current bound connection with multiple requests in flight. Never gate a burst on receipt of an earlier ack. Correlate replies by requestId and epoch. Ignore obsolete replies. Never buffer gestures offline or retarget on reconnect.
+- In the queue verify owner and epoch, then look up the request before checking transient legality. Keep the last 500 outcomes per seat and match keyed by requestId with normalized payload and sequence. An identical retry returns the original ack plus duplicate=true, without new effects. Reject altered reuse. Reject uncached sequences at or below the high-water mark even after eviction. Accept gaps without waiting. Track the highest processed sequence across rebinds and reset on new epoch. Sequence bookkeeping never determines order between seats.
+- ActionAck contains requestId, matchId, accepted, stateRevision and an outcome or safe rejection reason. A mismatch or qualifying late attempt is accepted with outcome MISMATCH or LATE and penaltyDealt true or false. Append exactly one hidden penalty if available. Otherwise record the failure and continue. Validate eligibility and target address before late classification, but test claimed status before current occupancy so the same-slot race counts.
+- Malformed, unauthorized, ineligible, obsolete and otherwise illegal commands are rejected privately. No penalty, transition, revision increment or public effect from rejection. Separate receipt bookkeeping and independently due timer transitions from gameplay. Never include faces in acks.
 
----
+## 9. Guest ownership and fresh reconnection
 
-## 9. Guest Authentication, Room Authorization & Reconnection
+Use `crypto.randomBytes(32)` per seat, stored client-side in room-bound sessionStorage. Never place tokens in links, logs or public state. Revalidate inside the queue, atomically replace the socket, kick the previous owner and ignore stale disconnects. Reject commands before bind. Keep Socket.IO connection state recovery disabled. On transport reconnect reauthenticate and issue only a new projection. A kicked client stops retrying.
 
-1. **Guest Identity:** No accounts or passwords. Joining/creating a room issues a `playerId` + `256-bit` random `sessionToken` (`crypto.randomBytes(32).toString('hex')`), stored in browser `sessionStorage` (tab-scoped) or `localStorage` with room binding.
-2. **Single-Seat Ownership:** `RoomController` maps `playerId -> activeSocketId`. Connecting with a valid `(roomCode, playerId, sessionToken)` replaces `activeSocketId` and immediately emits `kicked` + disconnects the old socket.
-3. **Reconnection & Non-Replay of Expired Inspections:**
-   - On disconnect, the match continues; **disconnect callbacks from sockets that no longer own their seat are ignored**; the player's turn timer switches to `10s` (`disconnectedTurnTimeoutMs`), and a `90s` (`reconnectGraceMs`) abandonment timer starts.
-   - On reconnect within 90s, `RoomController` clears the grace timer, restores `connected = true`, and sends a fresh `ProjectedGameState`. **Reconnection never grants extra turn time or resets 3s inspection deadlines.**
-   - Any `activeInspection` whose `expiresAtMs <= nowMs` is purged before projection—**never** replayed or extended on reconnect. If `nowMs < expiresAtMs`, only the remaining time is sent.
-
----
+Disconnect starts 90s grace and caps a running or paused active budget at min(remaining, 10s), also capping post time. New disconnected turns start with 10s. Reconnect before grace expiry cancels grace only. Never extend a deadline. Hide private faces on disconnect, tab hide or uncertain clock offset. Resync on foreground using serverNowMs and measured round trips. Drop expired faces even if received late.
 
 ## 10. Hidden-Information Security & Threat Model
 
 | Threat | Mitigation |
 | --- | --- |
-| **Inspecting network traffic / DevTools for opponent cards or deck order** | Server never includes `drawPile`, opponent `Card` objects, or other players' `pendingDraw` in allowlisted `ProjectedGameState` or `public_event`s. |
+| **Inspecting network traffic / DevTools for opponent cards or deck order** | Server excludes deck order, unauthorized faces and other players’ pending draws in allowlisted `ProjectedGameState` or `public_event`s. |
 | **Reconnecting to replay or extend a 3s peek / Jack / Queen / King inspection** | `activeInspections` stores server-side `expiresAtMs`; expired entries are purged before projection and `INSPECT_INITIAL` / `POWER_INSPECT` counters are server-authoritative. |
 | **Malformed payloads, oversized JSON, or nickname abuse** | **Zod** runtime validation on all untrusted HTTP & Socket.IO payloads; Socket.IO `maxHttpBufferSize` payload cap, per-socket/IP rate limits, and nickname length/charset validation. |
-| **Spoofing `actorId` in action payloads** | Server binds `actorId` exclusively from the authenticated `socket.data.playerId`—client-supplied `actorId` is ignored. |
+| **Spoofing `actorId` in action payloads** | Server binds `actorId` exclusively from the authenticated `socket.data.playerId`—client-supplied `actorId` is rejected. |
 | **Bursting with stale `discardId` or timing attacks** | Server ignores client timestamps; burst validity is determined strictly by server ingress order and `burstWindow.discardId`. |
 | **Session token interception** | `256-bit` `crypto.randomBytes` tokens; production deployment requires **HTTPS/WSS** exclusively. |
 | **Predictable deck shuffle** | Production `RngPort` uses Node's `crypto.randomInt` CSPRNG (not `Math.random` or seeded PRNG). |
@@ -230,25 +201,25 @@ Internal state types (`InternalGameState`, `drawPile`, full `Card` arrays) remai
 - **Lobby:** 2–6 players (configurable `maxPlayers`). Players join via 6-character uppercase room code, toggle `ready`, and host clicks `START_MATCH` only when **at least 2 seated players are present AND all participating players are connected and ready**.
 - **Initial Peek Separation:** Lobby readiness is separate from initial inspection completion (`PEEK_DONE` ends a player's peek early; `PLAYING` begins when all active players send `PEEK_DONE` or the 15s peek timer expires).
 - **Host Migration:** If `hostPlayerId` explicitly leaves or their 90s grace period expires, `RoomController` promotes the earliest-joined connected non-abandoned player without interrupting play.
-- **Abandonment:** After 90s disconnect grace, pending draw/power/transfer actions resolve via timeout rules, remaining hand cards shuffle back into `drawPile` without revealing identities, and the seat is skipped. If ≤1 non-abandoned player remains, the match ends immediately (forfeit win at 1 player, no winner at 0).
-- **Rematch:** In `ENDED`, players explicitly opt in (`OPT_IN_REMATCH`) or `RETURN_TO_LOBBY` while preserving the room code. Host can start a fresh 52-card match (`matchId` incremented) once ≥2 opted-in players are connected and ready.
-
----
+- **Departure.** Explicit leave forfeits immediately. Batch all grace expirations at the same instant before winner selection. Settle each affected obligation once, including a transfer for either departing endpoint before returning hands. Resolve pending draws and powers by timeout rules. Auto-skip an invalidated King choice without a new look. Revoke credentials and inspections, privately shuffle remaining hands into draw, retain seat markers, recompute peek completion and skip departed final seats even if the caller leaves. Defer migration if no survivor is connected. One remaining player wins by forfeit, none means no winner. Freeze completed results.
+- **Rematch.** In ENDED, opt-in and readiness are separate. RETURN_TO_LOBBY withdraws only that player. Recompute eligibility and start authority in the queue on every roster change and START_MATCH. Include only connected, ready, opted-in seats. Require at least two. Retain previous host if eligible, otherwise earliest-joined eligible participant starts. Notify and release others before publishing the new deal. Retain room code, increment matchId, reset all match data and deal a fresh shuffled deck.
 
 ## 12. Frontend Interaction Modes, Responsive Circular Table & Animation Architecture
 
-- **Interaction Modes:** Explicit mode state derived from `ProjectedGameState` (`PEEK`, `BURST_ONLY`, `MY_TURN_DRAW`, `MY_TURN_EXCHANGE_OR_DISCARD`, `POWER_TARGET`, `KING_SWAP_CHOICE`, `MANDATORY_TRANSFER`) so a tap cannot be confused between bursting and exchanging.
+- **Interaction Modes:** Explicit mode state derived from `ProjectedGameState` (`PEEK`, `BURST_ONLY`, `MY_TURN_DRAW`, `MY_TURN_EXCHANGE_OR_DISCARD`, `POWER_TARGET`, `KING_SWAP_CHOICE`, `MANDATORY_TRANSFER`, `POST_ACTION`, `FINAL_BURST_WAIT`) so a tap cannot be confused between bursting and exchanging.
 - **Circular Table & Stable Slots:** CSS/SVG radial seating puts the local player at bottom (`0°`) and opponents clockwise. Each player's hand renders by fixed `slotIndex` (`0..3` in a 2×2 grid, plus appended penalty slots `4+`)—empty slots render as dashed/ghost placeholders so remaining cards never shift.
 - **Non-Blocking Animation Queue:** Animations (`Draw`, `3D Flip Inspect`, `Burst`, `Penalty`, `King Swap`, `Kabbo Ripple`, `Final Reveal`) are driven by `public_event` + `state` diffs, never block input or alter server deadlines, and honor `prefers-reduced-motion` + user settings.
 - **Private Inspection Timer:** Client starts a 3s visual countdown from `expiresAtMs`, hides the card immediately at `0ms` (or on early tap), and discards the local card reference.
 
 ---
 
+Use explicit open, claimed (late penalty risk) and expired text. Direct taps use the original opportunity ID. Giver selection takes priority during transfer. Revoke both initial faces on Done or phase exit, including any animation copies. Preserve initial-based avatars with optional custom preset selection, a dramatic KABBO! ripple, expressive card movement, sequential skippable reveals and celebratory winner effects under UI_UX_SPEC.md. Respect mute, reduced motion and non-color cues.
+
 ## 13. Error Handling, Logging & Observability
 
-- **Structured JSON Logs (`stdout`):** Log room lifecycle (`room_created`, `match_started`, `match_ended`, `room_disposed`), connection/auth failures, and unexpected exceptions with `roomCode` and `playerId`—**never** log card identities, `drawPile`, or `sessionToken`s in production logs.
+- **Structured JSON Logs (`stdout`):** Log room lifecycle (`room_created`, `match_started`, `match_ended`, `room_disposed`), connection/auth failures, and unexpected exceptions with an internal correlation ID, excluding invite codes—**never** log card identities, `drawPile`, or `sessionToken`s in production logs.
 - **Invariant Protection:** `assertCardConservation(state)` runs after every transition in tests and can run in production as a guarded check (logging critical alert + terminating corrupted room cleanly if ever triggered).
-- **Health Endpoint:** `GET /health` exposes `rssBytes`, `heapUsedBytes`, `roomsCount`, `activeConnections`, and `eventLoopLagP99Ms` for host monitoring and soak testing.
+- **Health.** Public GET /health reports liveness. Restrict detailed memory, connection, room, CPU, timer, queue and event-loop metrics to operators.
 
 ---
 
@@ -270,7 +241,7 @@ Internal state types (`InternalGameState`, `drawPile`, full `Card` arrays) remai
 
 - **MVP Deployment:** Single containerized Node.js LTS process serving both the built Vite static bundle (`client/dist`) and Socket.IO WebSockets over HTTPS/WSS on one origin. Hosting costs and actual production capacity remain **unverified** until deployment load/soak tests on the chosen provider (candidates within ₹0–₹500/month: Railway Hobby, Fly.io, Hetzner CX22, or Oracle Cloud Always Free).
 - **Scaling Path (Post-MVP):**
-  - *Vertical:* One Node process handles the 100-CCU target comfortably (~145 MB RSS in spike).
+  - *Capacity gate.* The historical 25×4 trial counted 169,063 Socket.IO sends. The benchmark ignored negative acknowledgments in its failure count and swallowed rematch errors. Accepted totals are unknown. Delay was outside the timed interval. Require corrected acknowledgment accounting, measured latency, sustained 50×2 and churn on the candidate host before claiming capacity.
   - *Horizontal (if needed later):* `@socket.io/redis-adapter` alone only routes pub/sub broadcasts—it does **not** solve distributed authoritative room ownership, single-writer routing, or failover. Multi-node scaling would require consistent-hash room-affinity routing (or migrating `RoomController` to single-writer actors such as Cloudflare Durable Objects), which `server/domain` supports with zero rule rewrites.
 
 ---
@@ -289,7 +260,7 @@ Internal state types (`InternalGameState`, `drawPile`, full `Card` arrays) remai
 - No public matchmaking, bots, bot takeover, or chat/reactions (Post-MVP).
 - Browser memory cannot prevent a user from screenshotting/remembering a legitimately revealed 3s card.
 
-### Resolved UI/UX Decisions (No Remaining Blockers)
+### Resolved UI/UX Decisions (Physical Validation Pending)
 1. **6-Player Mobile Circular Table:** Preserved on both desktop and mobile; an isolated **6-player responsive layout prototype** (testing narrow screens, stable slots, penalty overflow, and direct-tap accuracy) will be built and validated before full UI polish.
 2. **Post-Action Pacing:** Configurable **3-second post-action decision window** for `End Turn` or `Call Kabbo` (auto-ends turn on expiry; normal 30s turn deadline still applies; bursting remains active; 1.5s pre-draw lock and transfer pause preserved).
 3. **Lobby & Rematch Readiness:** Start requires **≥2 seated players with all participating players connected and ready**; rematches require **explicit opt-in**.
