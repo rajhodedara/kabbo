@@ -60,6 +60,16 @@ export function projectStateForPlayer(
     postActionDeadlineMs: state.postActionDeadlineMs,
     finalBurstDeadlineMs: state.finalBurstDeadlineMs,
     kabboCallerId: state.kabboCallerId,
+    opportunity: state.opportunity,
+    pendingTransfer: state.pendingTransfer
+      ? {
+          transferId: state.pendingTransfer.transferId,
+          giverId: state.pendingTransfer.giverId,
+          receiverId: state.pendingTransfer.receiverId,
+          targetSlotIndex: state.pendingTransfer.targetSlotIndex,
+          deadlineMs: state.pendingTransfer.deadlineMs,
+        }
+      : null,
     activeInspections,
     results: state.phase === 'ENDED' ? state.results : null,
   };

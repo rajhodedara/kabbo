@@ -122,13 +122,34 @@ export const App: React.FC = () => {
     !state.myPendingDraw;
 
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
-    if (playerId !== state.viewerId) return;
-    if (state.phase === 'INITIAL_PEEK' && !me?.peekDone) {
+    if (state.pendingTransfer) {
+      if (state.pendingTransfer.giverId === state.viewerId && playerId === state.viewerId) {
+        sendAction({
+          type: 'TRANSFER_CARD',
+          transferId: state.pendingTransfer.transferId,
+          slotIndex,
+        });
+      }
+      return;
+    }
+    if (state.phase === 'INITIAL_PEEK' && playerId === state.viewerId && !me?.peekDone) {
       sendAction({ type: 'INSPECT_INITIAL', slotIndex });
       return;
     }
-    if (isMyTurn && state.myPendingDraw) {
+    if (isMyTurn && state.myPendingDraw && playerId === state.viewerId) {
       sendAction({ type: 'EXCHANGE_DRAWN', slotIndex });
+      return;
+    }
+    if (
+      state.opportunity &&
+      (state.opportunity.status === 'UNCLAIMED' || state.opportunity.status === 'CLAIMED_OPEN')
+    ) {
+      sendAction({
+        type: 'BURST_ATTEMPT',
+        discardId: state.opportunity.discardId,
+        targetPlayerId: playerId,
+        slotIndex,
+      });
     }
   };
 
@@ -147,6 +168,22 @@ export const App: React.FC = () => {
           </span>
         )}
         {state.kabboCallerId && <span data-testid="kabbo-badge">KABBO!</span>}
+        {state.opportunity && (
+          <span data-testid="opportunity-status">
+            {state.opportunity.status === 'UNCLAIMED'
+              ? 'Burst: Open'
+              : state.opportunity.status === 'CLAIMED_OPEN'
+                ? 'Burst: Claimed (late penalty risk)'
+                : 'Burst: Expired'}
+          </span>
+        )}
+        {state.pendingTransfer && (
+          <span data-testid="transfer-status">
+            {state.pendingTransfer.giverId === state.viewerId
+              ? 'Transfer required: pick an own card'
+              : 'Transfer pending'}
+          </span>
+        )}
 
         {state.phase === 'INITIAL_PEEK' && !me?.peekDone && (
           <button type="button" onClick={() => sendAction({ type: 'PEEK_DONE' })}>

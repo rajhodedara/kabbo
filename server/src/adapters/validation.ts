@@ -38,6 +38,21 @@ export const clientActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('EXCHANGE_DRAWN'), slotIndex: z.number().int().min(0) }).strict(),
   z.object({ type: z.literal('END_TURN') }).strict(),
   z.object({ type: z.literal('CALL_KABBO') }).strict(),
+  z
+    .object({
+      type: z.literal('BURST_ATTEMPT'),
+      discardId: z.string().min(1).max(64),
+      targetPlayerId: z.string().min(1).max(64),
+      slotIndex: z.number().int().min(0),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('TRANSFER_CARD'),
+      transferId: z.string().min(1).max(64),
+      slotIndex: z.number().int().min(0),
+    })
+    .strict(),
 ]);
 
 export const actionEnvelopeSchema = z

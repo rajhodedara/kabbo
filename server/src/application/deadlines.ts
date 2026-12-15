@@ -8,8 +8,12 @@ export function getEarliestDeadline(state: InternalGameState): number | null {
   };
 
   consider(state.peekDeadlineMs);
-  consider(state.turnDeadlineMs);
-  consider(state.postActionDeadlineMs);
+  if (state.pendingTransfer) {
+    consider(state.pendingTransfer.deadlineMs);
+  } else {
+    consider(state.turnDeadlineMs);
+    consider(state.postActionDeadlineMs);
+  }
   consider(state.finalBurstDeadlineMs);
   for (const insp of state.activeInspections) {
     consider(insp.expiresAtMs);

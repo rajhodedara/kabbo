@@ -1,9 +1,11 @@
 import type {
   ActiveInspection,
   Card,
+  DiscardOpportunity,
   GameConfig,
   GamePhase,
   MatchResults,
+  PendingTransfer,
   PublicEvent,
   ReasonCode,
   Rank,
@@ -39,6 +41,10 @@ export interface InternalInspection extends ActiveInspection {
   viewerId: string;
 }
 
+export interface InternalTransfer extends PendingTransfer {
+  pausedAtMs: number;
+}
+
 export interface InternalGameState {
   roomCode: string;
   matchId: number;
@@ -59,6 +65,8 @@ export interface InternalGameState {
   kabboCallerId: string | null;
   finalRoundRemainingIds: string[];
   lastTurnProducedDiscard: boolean;
+  opportunity: DiscardOpportunity | null;
+  pendingTransfer: InternalTransfer | null;
   activeInspections: InternalInspection[];
   results: MatchResults | null;
 }
@@ -77,6 +85,14 @@ export type Command =
   | { type: 'EXCHANGE_DRAWN'; playerId: string; slotIndex: number }
   | { type: 'END_TURN'; playerId: string }
   | { type: 'CALL_KABBO'; playerId: string }
+  | {
+      type: 'BURST_ATTEMPT';
+      playerId: string;
+      discardId: string;
+      targetPlayerId: string;
+      slotIndex: number;
+    }
+  | { type: 'TRANSFER_CARD'; playerId: string; transferId: string; slotIndex: number }
   | { type: 'ADVANCE_DEADLINES' };
 
 export interface Transition {
@@ -84,4 +100,5 @@ export interface Transition {
   accepted: boolean;
   reason: ReasonCode;
   events: PublicEvent[];
+  penaltyDealt?: boolean;
 }

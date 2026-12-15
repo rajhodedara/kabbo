@@ -14,6 +14,8 @@ import {
   handleExchangeDrawn,
 } from './turns.js';
 import { computeMatchResults } from './scoring.js';
+import { handleBurstAttempt } from './bursts.js';
+import { handleTransferCard, settleTransferTimeout } from './transfer.js';
 import type { Command, InternalGameState, InternalPlayer, Transition } from './model.js';
 
 export function createInitialLobbyState(
@@ -40,6 +42,8 @@ export function createInitialLobbyState(
     kabboCallerId: null,
     finalRoundRemainingIds: [],
     lastTurnProducedDiscard: false,
+    opportunity: null,
+    pendingTransfer: null,
     activeInspections: [],
     results: null,
   };
@@ -79,7 +83,10 @@ function settleDeadlines(
     };
   }
 
+  next = settleTransferTimeout(next, at, randomInt);
+
   if (
+    next.pendingTransfer === null &&
     (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
     next.currentTurnPlayerId !== null
   ) {
@@ -87,7 +94,12 @@ function settleDeadlines(
       next = advanceTurn(next, next.postActionDeadlineMs);
     } else if (next.turnDeadlineMs !== null && at >= next.turnDeadlineMs) {
       if (next.pendingDraw) {
-        const disc = handleDiscardDrawn(next, next.currentTurnPlayerId, next.turnDeadlineMs);
+        const disc = handleDiscardDrawn(
+          next,
+          next.currentTurnPlayerId,
+          next.turnDeadlineMs,
+          `disc-${next.stateRevision + 1}`,
+        );
         next = advanceTurn(disc.state, next.turnDeadlineMs);
       } else {
         const drawn = handleDraw(next, next.currentTurnPlayerId, next.turnDeadlineMs, randomInt);
@@ -98,6 +110,7 @@ function settleDeadlines(
             drawn.state,
             next.currentTurnPlayerId,
             next.turnDeadlineMs,
+            `disc-${drawn.state.stateRevision + 1}`,
           );
           next = advanceTurn(disc.state, next.turnDeadlineMs);
         } else {
@@ -117,6 +130,7 @@ function settleDeadlines(
       stateRevision: next.stateRevision + 1,
       phase: 'ENDED',
       finalBurstDeadlineMs: null,
+      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
       results: computeMatchResults(next.players, next.kabboCallerId),
     };
   }
@@ -351,12 +365,23 @@ export function apply(
     }
 
     case 'DISCARD_DRAWN': {
-      result = handleDiscardDrawn(settled, command.playerId, at);
+      result = handleDiscardDrawn(
+        settled,
+        command.playerId,
+        at,
+        `disc-${settled.stateRevision + 1}`,
+      );
       break;
     }
 
     case 'EXCHANGE_DRAWN': {
-      result = handleExchangeDrawn(settled, command.playerId, command.slotIndex, at);
+      result = handleExchangeDrawn(
+        settled,
+        command.playerId,
+        command.slotIndex,
+        at,
+        `disc-${settled.stateRevision + 1}`,
+      );
       break;
     }
 
@@ -367,6 +392,31 @@ export function apply(
 
     case 'CALL_KABBO': {
       result = handleCallKabbo(settled, command.playerId, at);
+      break;
+    }
+
+    case 'BURST_ATTEMPT': {
+      result = handleBurstAttempt(
+        settled,
+        command.playerId,
+        command.discardId,
+        command.targetPlayerId,
+        command.slotIndex,
+        at,
+        randomInt,
+        () => `tr-${settled.stateRevision + 1}`,
+      );
+      break;
+    }
+
+    case 'TRANSFER_CARD': {
+      result = handleTransferCard(
+        settled,
+        command.playerId,
+        command.transferId,
+        command.slotIndex,
+        at,
+      );
       break;
     }
   }

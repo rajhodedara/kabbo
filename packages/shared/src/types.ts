@@ -39,6 +39,22 @@ export interface ActiveInspection {
   expiresAtMs: number;
 }
 
+export type BurstOpportunityState = 'UNCLAIMED' | 'CLAIMED_OPEN' | 'EXPIRED';
+
+export interface DiscardOpportunity {
+  discardId: string;
+  status: BurstOpportunityState;
+  card: Card;
+}
+
+export interface PendingTransfer {
+  transferId: string;
+  giverId: string;
+  receiverId: string;
+  targetSlotIndex: number;
+  deadlineMs: number;
+}
+
 export interface PlayerScoreResult {
   playerId: string;
   nickname: string;
@@ -72,6 +88,8 @@ export interface ProjectedGameState {
   postActionDeadlineMs: number | null;
   finalBurstDeadlineMs: number | null;
   kabboCallerId: string | null;
+  opportunity: DiscardOpportunity | null;
+  pendingTransfer: PendingTransfer | null;
   activeInspections: ActiveInspection[];
   results: MatchResults | null;
 }

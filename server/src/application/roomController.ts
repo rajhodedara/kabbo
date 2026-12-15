@@ -195,6 +195,9 @@ export class RoomController {
         accepted: transition.accepted,
         reason: transition.reason,
         stateRevision: this.state.stateRevision,
+        ...(transition.penaltyDealt !== undefined
+          ? { penaltyDealt: transition.penaltyDealt }
+          : {}),
       };
 
       cache.set(envelope.requestId, { payloadHash, ack });
@@ -272,6 +275,21 @@ export class RoomController {
         return { type: 'END_TURN', playerId };
       case 'CALL_KABBO':
         return { type: 'CALL_KABBO', playerId };
+      case 'BURST_ATTEMPT':
+        return {
+          type: 'BURST_ATTEMPT',
+          playerId,
+          discardId: a.discardId,
+          targetPlayerId: a.targetPlayerId,
+          slotIndex: a.slotIndex,
+        };
+      case 'TRANSFER_CARD':
+        return {
+          type: 'TRANSFER_CARD',
+          playerId,
+          transferId: a.transferId,
+          slotIndex: a.slotIndex,
+        };
     }
   }
 

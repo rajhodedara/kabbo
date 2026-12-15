@@ -96,6 +96,7 @@ export function handleDraw(
   at: number,
   randomInt: (upper: number) => number,
 ): Transition {
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (state.pendingDraw !== null) return reject(state, 'ALREADY_DRAWN');
@@ -127,6 +128,9 @@ export function handleDraw(
       drawPile: nextDrawPile,
       discardPile,
       pendingDraw: { playerId, card: drawn },
+      opportunity: state.opportunity
+        ? { ...state.opportunity, status: 'EXPIRED' }
+        : null,
     },
     accepted: true,
     reason: 'OK',
@@ -138,7 +142,9 @@ export function handleDiscardDrawn(
   state: InternalGameState,
   playerId: string,
   at: number,
+  discardId: string,
 ): Transition {
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) {
@@ -158,6 +164,11 @@ export function handleDiscardDrawn(
       preDrawLockUntilMs: at + state.config.preDrawLockDurationMs,
       postActionDeadlineMs: postDeadline,
       lastTurnProducedDiscard: true,
+      opportunity: {
+        discardId,
+        status: 'UNCLAIMED',
+        card: { suit: card.suit, rank: card.rank },
+      },
     },
     accepted: true,
     reason: 'OK',
@@ -170,7 +181,9 @@ export function handleExchangeDrawn(
   playerId: string,
   slotIndex: number,
   at: number,
+  discardId: string,
 ): Transition {
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) {
@@ -205,6 +218,11 @@ export function handleExchangeDrawn(
       preDrawLockUntilMs: at + state.config.preDrawLockDurationMs,
       postActionDeadlineMs: postDeadline,
       lastTurnProducedDiscard: true,
+      opportunity: {
+        discardId,
+        status: 'UNCLAIMED',
+        card: { suit: outgoing.suit, rank: outgoing.rank },
+      },
     },
     accepted: true,
     reason: 'OK',
@@ -217,6 +235,7 @@ export function handleEndTurn(
   playerId: string,
   at: number,
 ): Transition {
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (state.pendingDraw !== null) return reject(state, 'UNRESOLVED_ACTION');
@@ -261,10 +280,13 @@ export function handleCallKabbo(
     finalRoundRemainingIds: remaining,
   };
 
-  // Pre-draw Kabbo ends caller's turn immediately
+  // Pre-draw Kabbo ends caller's turn immediately and closes previous opportunity
   if (!isPostAction) {
+    const closedOpp = nextState.opportunity
+      ? { ...nextState.opportunity, status: 'EXPIRED' as const }
+      : null;
     return {
-      state: advanceTurn(nextState, at),
+      state: advanceTurn({ ...nextState, opportunity: closedOpp }, at),
       accepted: true,
       reason: 'OK',
       events: [],

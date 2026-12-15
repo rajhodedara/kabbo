@@ -10,7 +10,9 @@ export type ClientAction =
   | { type: 'DISCARD_DRAWN' }
   | { type: 'EXCHANGE_DRAWN'; slotIndex: number }
   | { type: 'END_TURN' }
-  | { type: 'CALL_KABBO' };
+  | { type: 'CALL_KABBO' }
+  | { type: 'BURST_ATTEMPT'; discardId: string; targetPlayerId: string; slotIndex: number }
+  | { type: 'TRANSFER_CARD'; transferId: string; slotIndex: number };
 
 export interface ActionEnvelope {
   requestId: string;
@@ -45,6 +47,14 @@ export type ReasonCode =
   | 'NO_PENDING_DRAW'
   | 'KABBO_ALREADY_CALLED'
   | 'UNRESOLVED_ACTION'
+  | 'MISMATCH'
+  | 'LATE'
+  | 'EXPIRED_OPPORTUNITY'
+  | 'WRONG_DISCARD_ID'
+  | 'ZERO_CARDS'
+  | 'TRANSFER_PENDING'
+  | 'TRANSFER_NOT_FOUND'
+  | 'NOT_TRANSFER_GIVER'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 
@@ -54,6 +64,7 @@ export interface ActionAck {
   accepted: boolean;
   reason: ReasonCode;
   stateRevision: number;
+  penaltyDealt?: boolean;
 }
 
 export interface PublicEvent {
