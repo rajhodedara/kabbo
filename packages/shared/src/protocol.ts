@@ -5,7 +5,12 @@ export type ClientAction =
   | { type: 'START_MATCH' }
   | { type: 'INSPECT_INITIAL'; slotIndex: number }
   | { type: 'DISMISS_INSPECTION'; inspectionId: string }
-  | { type: 'PEEK_DONE' };
+  | { type: 'PEEK_DONE' }
+  | { type: 'DRAW' }
+  | { type: 'DISCARD_DRAWN' }
+  | { type: 'EXCHANGE_DRAWN'; slotIndex: number }
+  | { type: 'END_TURN' }
+  | { type: 'CALL_KABBO' };
 
 export interface ActionEnvelope {
   requestId: string;
@@ -34,6 +39,12 @@ export type ReasonCode =
   | 'ALREADY_INSPECTED_SLOT'
   | 'PEEK_ALREADY_DONE'
   | 'INSPECTION_NOT_FOUND'
+  | 'NOT_YOUR_TURN'
+  | 'PRE_DRAW_LOCKED'
+  | 'ALREADY_DRAWN'
+  | 'NO_PENDING_DRAW'
+  | 'KABBO_ALREADY_CALLED'
+  | 'UNRESOLVED_ACTION'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 

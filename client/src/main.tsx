@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/table.css';
+import { App } from './App';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
@@ -9,16 +10,10 @@ if (!rootEl) {
 
 const root = createRoot(rootEl);
 
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV && window.location.search.includes('fixture=1')) {
   import('../../tests/fixtures/table').then(({ TableFixtureApp }) => {
     root.render(React.createElement(TableFixtureApp));
   });
 } else {
-  root.render(
-    React.createElement(
-      'main',
-      { className: 'kabbo-fixture-shell' },
-      React.createElement('p', { style: { padding: '16px' } }, 'Kabbo client shell'),
-    ),
-  );
+  root.render(React.createElement(App));
 }

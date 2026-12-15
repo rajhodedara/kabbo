@@ -262,6 +262,16 @@ export class RoomController {
         };
       case 'PEEK_DONE':
         return { type: 'PEEK_DONE', playerId };
+      case 'DRAW':
+        return { type: 'DRAW', playerId };
+      case 'DISCARD_DRAWN':
+        return { type: 'DISCARD_DRAWN', playerId };
+      case 'EXCHANGE_DRAWN':
+        return { type: 'EXCHANGE_DRAWN', playerId, slotIndex: a.slotIndex };
+      case 'END_TURN':
+        return { type: 'END_TURN', playerId };
+      case 'CALL_KABBO':
+        return { type: 'CALL_KABBO', playerId };
     }
   }
 

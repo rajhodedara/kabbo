@@ -33,6 +33,11 @@ export const clientActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('INSPECT_INITIAL'), slotIndex: z.number().int().min(0).max(3) }).strict(),
   z.object({ type: z.literal('DISMISS_INSPECTION'), inspectionId: z.string().min(1).max(64) }).strict(),
   z.object({ type: z.literal('PEEK_DONE') }).strict(),
+  z.object({ type: z.literal('DRAW') }).strict(),
+  z.object({ type: z.literal('DISCARD_DRAWN') }).strict(),
+  z.object({ type: z.literal('EXCHANGE_DRAWN'), slotIndex: z.number().int().min(0) }).strict(),
+  z.object({ type: z.literal('END_TURN') }).strict(),
+  z.object({ type: z.literal('CALL_KABBO') }).strict(),
 ]);
 
 export const actionEnvelopeSchema = z

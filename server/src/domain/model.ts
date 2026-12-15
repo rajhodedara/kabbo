@@ -3,6 +3,7 @@ import type {
   Card,
   GameConfig,
   GamePhase,
+  MatchResults,
   PublicEvent,
   ReasonCode,
   Rank,
@@ -52,7 +53,14 @@ export interface InternalGameState {
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;
+  preDrawLockUntilMs: number | null;
+  postActionDeadlineMs: number | null;
+  finalBurstDeadlineMs: number | null;
+  kabboCallerId: string | null;
+  finalRoundRemainingIds: string[];
+  lastTurnProducedDiscard: boolean;
   activeInspections: InternalInspection[];
+  results: MatchResults | null;
 }
 
 export type Command =
@@ -64,6 +72,11 @@ export type Command =
   | { type: 'INSPECT_INITIAL'; playerId: string; slotIndex: number; inspectionId: string }
   | { type: 'DISMISS_INSPECTION'; playerId: string; inspectionId: string }
   | { type: 'PEEK_DONE'; playerId: string }
+  | { type: 'DRAW'; playerId: string }
+  | { type: 'DISCARD_DRAWN'; playerId: string }
+  | { type: 'EXCHANGE_DRAWN'; playerId: string; slotIndex: number }
+  | { type: 'END_TURN'; playerId: string }
+  | { type: 'CALL_KABBO'; playerId: string }
   | { type: 'ADVANCE_DEADLINES' };
 
 export interface Transition {

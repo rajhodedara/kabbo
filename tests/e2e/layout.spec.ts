@@ -15,7 +15,7 @@ test.describe('Kabbo M1 circular table layout', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/?fixture=1');
 
     const slot = page.getByTestId('p4-3');
     const before = await slot.boundingBox();
@@ -39,7 +39,7 @@ test.describe('Kabbo M1 circular table layout', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/');
+    await page.goto('/?fixture=1');
 
     await page.getByRole('button', { name: 'Overflow' }).click();
     const strip = page.getByTestId('penalty-strip-p1');
@@ -63,7 +63,7 @@ test.describe('Kabbo M1 circular table layout', () => {
   for (const vp of VIEWPORTS) {
     test(`2-6 seats render without center-pile overlap at ${vp.name}`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto('/');
+      await page.goto('/?fixture=1');
 
       for (const count of [2, 3, 4, 5, 6]) {
         await page.getByLabel('Seat count').selectOption(String(count));
@@ -125,7 +125,7 @@ test.describe('Kabbo M1 circular table layout', () => {
     browserName,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/?fixture=1');
     await page.screenshot({ path: `docs/m1/${browserName}-portrait-390x844.png` });
 
     await page.getByRole('button', { name: 'Overflow' }).click();

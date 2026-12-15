@@ -39,6 +39,21 @@ export interface ActiveInspection {
   expiresAtMs: number;
 }
 
+export interface PlayerScoreResult {
+  playerId: string;
+  nickname: string;
+  score: number;
+  cards: Card[];
+  isWinner: boolean;
+  isCaller: boolean;
+}
+
+export interface MatchResults {
+  winners: string[];
+  players: PlayerScoreResult[];
+  callerId: string | null;
+}
+
 export interface ProjectedGameState {
   roomCode: string;
   matchId: number;
@@ -49,8 +64,14 @@ export interface ProjectedGameState {
   players: ProjectedPlayer[];
   drawCount: number;
   topDiscard: Card | null;
+  myPendingDraw: Card | null;
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;
+  preDrawLockUntilMs: number | null;
+  postActionDeadlineMs: number | null;
+  finalBurstDeadlineMs: number | null;
+  kabboCallerId: string | null;
   activeInspections: ActiveInspection[];
+  results: MatchResults | null;
 }

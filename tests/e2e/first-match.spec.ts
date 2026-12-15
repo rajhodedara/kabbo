@@ -1,0 +1,77 @@
+import { test, expect } from '@playwright/test';
+
+test('two-browser first match: create, join, peek, exchange, discard, call Kabbo, and identical results', async ({
+  browser,
+}) => {
+  const hostCtx = await browser.newContext();
+  const guestCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+
+  try {
+    await host.goto('/');
+    await host.getByLabel('Nickname').fill('Alice');
+    await host.getByRole('button', { name: 'Create room' }).click();
+    const roomCode = (await host.getByTestId('room-code').textContent())!.trim();
+    expect(roomCode).toMatch(/^[A-Z0-9]{6}$/);
+
+    await guest.goto('/');
+    await guest.getByLabel('Nickname').fill('Bob');
+    await guest.getByLabel('Room code').fill(roomCode);
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    await expect(guest.getByTestId('room-code')).toHaveText(roomCode);
+
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await host.getByRole('button', { name: 'Start match' }).click();
+
+    await expect(host.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
+    await expect(guest.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
+
+    // Host inspects own slot 0, dismisses, and finishes peek
+    await host.locator('[data-testid$="-0"]').first().click();
+    await expect(host.getByTestId('inspection-face')).toHaveCount(1);
+    await expect(guest.getByTestId('inspection-face')).toHaveCount(0);
+    await host.getByRole('button', { name: 'Dismiss inspection' }).click();
+    await expect(host.getByTestId('inspection-face')).toHaveCount(0);
+    await host.getByRole('button', { name: 'Peek done' }).click();
+    await guest.getByRole('button', { name: 'Peek done' }).click();
+
+    await expect(host.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
+    await expect(host.getByTestId('draw-count')).toHaveText('Deck: 44');
+
+    // Host draws and exchanges slot 0
+    await host.getByRole('button', { name: 'Draw' }).click();
+    await expect(host.getByTestId('pending-draw')).toBeVisible();
+    await expect(guest.getByTestId('pending-draw')).toHaveCount(0);
+
+    await host.locator('[data-testid$="-0"]').first().click();
+    await expect(host.getByTestId('pending-draw')).toHaveCount(0);
+
+    await host.screenshot({ path: 'docs/m3/first-match-playing.png' });
+
+    // Host calls Kabbo and ends turn
+    await host.getByRole('button', { name: 'Call Kabbo' }).click();
+    await expect(host.getByTestId('kabbo-badge')).toBeVisible();
+    await host.getByRole('button', { name: 'End turn' }).click();
+
+    // Guest waits for 1.5s pre-draw lock, draws, discards, and ends turn
+    await expect(guest.getByRole('button', { name: 'Draw' })).toBeEnabled({ timeout: 5000 });
+    await guest.getByRole('button', { name: 'Draw' }).click();
+    await guest.getByRole('button', { name: 'Discard drawn' }).click();
+    await guest.getByRole('button', { name: 'End turn' }).click();
+
+    // After 3s FINAL_BURST_WAIT, both reach ENDED with identical results
+    await expect(host.getByTestId('results')).toBeVisible({ timeout: 8000 });
+    await expect(guest.getByTestId('results')).toBeVisible({ timeout: 8000 });
+
+    const hostResults = await host.getByTestId('results').textContent();
+    const guestResults = await guest.getByTestId('results').textContent();
+    expect(hostResults).toEqual(guestResults);
+
+    await host.screenshot({ path: 'docs/m3/first-match-results.png' });
+  } finally {
+    await hostCtx.close();
+    await guestCtx.close();
+  }
+});

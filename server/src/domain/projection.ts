@@ -25,6 +25,11 @@ export function projectStateForPlayer(
       expiresAtMs: insp.expiresAtMs,
     }));
 
+  const myPendingDraw =
+    state.pendingDraw && state.pendingDraw.playerId === viewerId
+      ? { suit: state.pendingDraw.card.suit, rank: state.pendingDraw.card.rank }
+      : null;
+
   return {
     roomCode: state.roomCode,
     matchId: state.matchId,
@@ -47,9 +52,15 @@ export function projectStateForPlayer(
     })),
     drawCount: state.drawPile.length,
     topDiscard,
+    myPendingDraw,
     currentTurnPlayerId: state.currentTurnPlayerId,
     peekDeadlineMs: state.peekDeadlineMs,
     turnDeadlineMs: state.turnDeadlineMs,
+    preDrawLockUntilMs: state.preDrawLockUntilMs,
+    postActionDeadlineMs: state.postActionDeadlineMs,
+    finalBurstDeadlineMs: state.finalBurstDeadlineMs,
+    kabboCallerId: state.kabboCallerId,
     activeInspections,
+    results: state.phase === 'ENDED' ? state.results : null,
   };
 }

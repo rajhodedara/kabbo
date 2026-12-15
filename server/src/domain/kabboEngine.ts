@@ -5,6 +5,15 @@ import {
   handleInspectInitial,
   handlePeekDone,
 } from './inspection.js';
+import {
+  advanceTurn,
+  handleCallKabbo,
+  handleDiscardDrawn,
+  handleDraw,
+  handleEndTurn,
+  handleExchangeDrawn,
+} from './turns.js';
+import { computeMatchResults } from './scoring.js';
 import type { Command, InternalGameState, InternalPlayer, Transition } from './model.js';
 
 export function createInitialLobbyState(
@@ -25,7 +34,14 @@ export function createInitialLobbyState(
     currentTurnPlayerId: null,
     peekDeadlineMs: null,
     turnDeadlineMs: null,
+    preDrawLockUntilMs: null,
+    postActionDeadlineMs: null,
+    finalBurstDeadlineMs: null,
+    kabboCallerId: null,
+    finalRoundRemainingIds: [],
+    lastTurnProducedDiscard: false,
     activeInspections: [],
+    results: null,
   };
 }
 
@@ -33,7 +49,11 @@ function reject(state: InternalGameState, reason: Transition['reason']): Transit
   return { state, accepted: false, reason, events: [] };
 }
 
-function settleDeadlines(state: InternalGameState, at: number): InternalGameState {
+function settleDeadlines(
+  state: InternalGameState,
+  at: number,
+  randomInt: (upper: number) => number,
+): InternalGameState {
   let next = state;
   const liveInspections = next.activeInspections.filter((i) => at < i.expiresAtMs);
   if (liveInspections.length !== next.activeInspections.length) {
@@ -59,6 +79,48 @@ function settleDeadlines(state: InternalGameState, at: number): InternalGameStat
     };
   }
 
+  if (
+    (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
+    next.currentTurnPlayerId !== null
+  ) {
+    if (next.postActionDeadlineMs !== null && at >= next.postActionDeadlineMs) {
+      next = advanceTurn(next, next.postActionDeadlineMs);
+    } else if (next.turnDeadlineMs !== null && at >= next.turnDeadlineMs) {
+      if (next.pendingDraw) {
+        const disc = handleDiscardDrawn(next, next.currentTurnPlayerId, next.turnDeadlineMs);
+        next = advanceTurn(disc.state, next.turnDeadlineMs);
+      } else {
+        const drawn = handleDraw(next, next.currentTurnPlayerId, next.turnDeadlineMs, randomInt);
+        if (drawn.state.phase === 'ENDED') {
+          next = drawn.state;
+        } else if (drawn.accepted) {
+          const disc = handleDiscardDrawn(
+            drawn.state,
+            next.currentTurnPlayerId,
+            next.turnDeadlineMs,
+          );
+          next = advanceTurn(disc.state, next.turnDeadlineMs);
+        } else {
+          next = advanceTurn(next, next.turnDeadlineMs);
+        }
+      }
+    }
+  }
+
+  if (
+    next.phase === 'FINAL_BURST_WAIT' &&
+    next.finalBurstDeadlineMs !== null &&
+    at >= next.finalBurstDeadlineMs
+  ) {
+    next = {
+      ...next,
+      stateRevision: next.stateRevision + 1,
+      phase: 'ENDED',
+      finalBurstDeadlineMs: null,
+      results: computeMatchResults(next.players, next.kabboCallerId),
+    };
+  }
+
   return next;
 }
 
@@ -68,7 +130,7 @@ export function apply(
   at: number,
   randomInt: (upper: number) => number,
 ): Transition {
-  const settled = settleDeadlines(state, at);
+  const settled = settleDeadlines(state, at, randomInt);
 
   if (command.type === 'ADVANCE_DEADLINES') {
     const changed = settled !== state;
@@ -280,6 +342,31 @@ export function apply(
 
     case 'PEEK_DONE': {
       result = handlePeekDone(settled, command.playerId, at);
+      break;
+    }
+
+    case 'DRAW': {
+      result = handleDraw(settled, command.playerId, at, randomInt);
+      break;
+    }
+
+    case 'DISCARD_DRAWN': {
+      result = handleDiscardDrawn(settled, command.playerId, at);
+      break;
+    }
+
+    case 'EXCHANGE_DRAWN': {
+      result = handleExchangeDrawn(settled, command.playerId, command.slotIndex, at);
+      break;
+    }
+
+    case 'END_TURN': {
+      result = handleEndTurn(settled, command.playerId, at);
+      break;
+    }
+
+    case 'CALL_KABBO': {
+      result = handleCallKabbo(settled, command.playerId, at);
       break;
     }
   }
