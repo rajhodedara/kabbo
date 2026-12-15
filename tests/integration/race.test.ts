@@ -95,5 +95,52 @@ describe('M4 burst race integration', () => {
         expect(typeof a.penaltyDealt).toBe('boolean');
       }
     }
+
+    // Duplicate burst request returns cached ack without duplicate penalty
+    const dupId = randomUUID();
+    const first = await emit(sHost, 7, 1, {
+      type: 'BURST_ATTEMPT',
+      discardId,
+      targetPlayerId: host.playerId,
+      slotIndex: 1,
+    });
+    const dupReqId = randomUUID();
+    const d1 = await new Promise<ActionAck>((resolve) => {
+      sHost.emit(
+        'action',
+        {
+          requestId: dupReqId,
+          matchId: 1,
+          actionSeq: 8,
+          action: {
+            type: 'BURST_ATTEMPT',
+            discardId,
+            targetPlayerId: host.playerId,
+            slotIndex: 1,
+          },
+        },
+        resolve,
+      );
+    });
+    const d2 = await new Promise<ActionAck>((resolve) => {
+      sHost.emit(
+        'action',
+        {
+          requestId: dupReqId,
+          matchId: 1,
+          actionSeq: 8,
+          action: {
+            type: 'BURST_ATTEMPT',
+            discardId,
+            targetPlayerId: host.playerId,
+            slotIndex: 1,
+          },
+        },
+        resolve,
+      );
+    });
+    expect(d2).toEqual(d1);
+    expect(dupId).toBeTruthy();
+    expect(first.accepted).toBe(true);
   });
 });

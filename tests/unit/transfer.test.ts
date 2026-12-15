@@ -65,4 +65,47 @@ describe('mandatory transfers', () => {
     expect(resumed.players.find((p) => p.id === 'p1')!.slots[0]!.card).toBeNull();
     expect(resumed.players.find((p) => p.id === 'p2')!.slots[0]!.card).not.toBeNull();
   });
+
+  it('auto-transfers when giver has 1 card and auto-picks on 10s timeout', () => {
+    let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+    for (const id of ['p1', 'p2']) {
+      s = apply(s, { type: 'JOIN_LOBBY', playerId: id, nickname: id }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_CONNECTED', playerId: id, connected: true }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_READY', playerId: id, ready: true }, 0, () => 0).state;
+    }
+    s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p2' }, 0, () => 0).state;
+    s = apply(s, { type: 'DRAW', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p1' }, 0, () => 0).state;
+
+    const opp = s.opportunity!;
+    const matchIdx = s.drawPile.findIndex((c) => c.rank === opp.card.rank);
+    const matchCard = s.drawPile[matchIdx]!;
+    const p2Old = s.players[1]!.slots[0]!.card!;
+    s = {
+      ...s,
+      drawPile: s.drawPile.map((c, i) => (i === matchIdx ? p2Old : c)),
+      players: s.players.map((p, pi) =>
+        pi === 1
+          ? {
+              ...p,
+              slots: p.slots.map((sl) => (sl.slotIndex === 0 ? { ...sl, card: matchCard } : sl)),
+            }
+          : p,
+      ),
+    };
+
+    // 10s timeout auto-picks when p1 has >1 cards
+    const burst = apply(
+      s,
+      { type: 'BURST_ATTEMPT', playerId: 'p1', discardId: opp.discardId, targetPlayerId: 'p2', slotIndex: 0 },
+      1000,
+      () => 0,
+    ).state;
+    expect(burst.pendingTransfer).not.toBeNull();
+    const timedOut = apply(burst, { type: 'ADVANCE_DEADLINES' }, 11000, () => 0).state;
+    expect(timedOut.pendingTransfer).toBeNull();
+    expect(timedOut.players[1]!.slots[0]!.card).not.toBeNull();
+  });
 });

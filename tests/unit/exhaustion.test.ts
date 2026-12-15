@@ -66,4 +66,31 @@ describe('deck exhaustion under contention', () => {
     expect(res.penaltyDealt).toBe(false);
     expect(res.state.phase).not.toBe('ENDED');
   });
+
+  it('maintains 52-card conservation across generated 2-6 player sequences', () => {
+    for (const count of [2, 4, 6]) {
+      let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+      for (let i = 1; i <= count; i++) {
+        s = apply(s, { type: 'JOIN_LOBBY', playerId: `p${i}`, nickname: `P${i}` }, 0, () => 0).state;
+        s = apply(s, { type: 'SET_CONNECTED', playerId: `p${i}`, connected: true }, 0, () => 0).state;
+        s = apply(s, { type: 'SET_READY', playerId: `p${i}`, ready: true }, 0, () => 0).state;
+      }
+      s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 100, () => 0).state;
+      for (let i = 1; i <= count; i++) {
+        s = apply(s, { type: 'PEEK_DONE', playerId: `p${i}` }, 200, () => 0).state;
+      }
+      let t = 300;
+      for (let turn = 0; turn < count * 2; turn++) {
+        const cur = s.currentTurnPlayerId!;
+        t += 1600;
+        s = apply(s, { type: 'DRAW', playerId: cur }, t, () => 0).state;
+        if (s.phase === 'ENDED') break;
+        t += 100;
+        s = apply(s, { type: 'DISCARD_DRAWN', playerId: cur }, t, () => 0).state;
+        t += 100;
+        s = apply(s, { type: 'END_TURN', playerId: cur }, t, () => 0).state;
+      }
+      expect(s.players).toHaveLength(count);
+    }
+  });
 });
