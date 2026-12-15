@@ -75,3 +75,44 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
     await guestCtx.close();
   }
 });
+
+test('hands-off timeout: server auto-draws and discards on turn expiry and both browsers observe next turn', async ({
+  browser,
+}) => {
+  test.setTimeout(60000);
+  const hostCtx = await browser.newContext();
+  const guestCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+
+  try {
+    await host.goto('/');
+    await host.getByLabel('Nickname').fill('Alice');
+    await host.getByRole('button', { name: 'Create room' }).click();
+    const roomCode = (await host.getByTestId('room-code').textContent())!.trim();
+
+    await guest.goto('/');
+    await guest.getByLabel('Nickname').fill('Bob');
+    await guest.getByLabel('Room code').fill(roomCode);
+    await guest.getByRole('button', { name: 'Join room' }).click();
+
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await host.getByRole('button', { name: 'Start match' }).click();
+
+    await host.getByRole('button', { name: 'Peek done' }).click();
+    await guest.getByRole('button', { name: 'Peek done' }).click();
+
+    await expect(host.getByTestId('turn-player')).toHaveText('Turn: Alice');
+    await expect(guest.getByTestId('turn-player')).toHaveText('Turn: Alice');
+
+    // Take no action: 30s turn timeout auto-draws, auto-discards, and advances to Bob
+    await expect(host.getByTestId('turn-player')).toHaveText('Turn: Bob', { timeout: 35000 });
+    await expect(guest.getByTestId('turn-player')).toHaveText('Turn: Bob', { timeout: 35000 });
+    await expect(host.getByTestId('draw-count')).toHaveText('Deck: 43');
+    await expect(guest.getByTestId('top-discard')).not.toHaveText('Top: None');
+  } finally {
+    await hostCtx.close();
+    await guestCtx.close();
+  }
+});
