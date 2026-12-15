@@ -103,5 +103,19 @@ describe('wire hidden-information & M2 exit gate', () => {
       ],
     };
     expect(() => assertNoForeignFaces(injected, guest.playerId)).toThrow('LEAK_DETECTED');
+
+    // M3 wire audit: DRAW -> EXCHANGE_DRAWN -> CALL_KABBO -> END_TURN
+    await emit(sHost, 5, 1, { type: 'DRAW' });
+    const afterDrawGuest = guestStates[guestStates.length - 1]!;
+    expect(afterDrawGuest.myPendingDraw).toBeNull();
+    expect(afterDrawGuest.results).toBeNull();
+
+    const exAck = await emit(sHost, 6, 1, { type: 'EXCHANGE_DRAWN', slotIndex: 0 });
+    expect(exAck.accepted).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    const afterExchangeGuest = guestStates[guestStates.length - 1]!;
+    expect(afterExchangeGuest.myPendingDraw).toBeNull();
+    expect(afterExchangeGuest.topDiscard).not.toBeNull();
+    expect(afterExchangeGuest.results).toBeNull();
   });
 });

@@ -150,4 +150,16 @@ describe('turns, locks, Kabbo call, final round, and exhaustion', () => {
     expect(exhaustedDraw.accepted).toBe(true);
     expect(exhaustedDraw.state.phase).toBe('ENDED');
   });
+
+  it('assigns 30s turn budget to connected players and 10s to disconnected players', () => {
+    let s = setupPlaying(2);
+    expect(s.turnDeadlineMs).toBe(2000 + DEFAULT_GAME_CONFIG.turnDurationMs);
+
+    s = apply(s, { type: 'SET_CONNECTED', playerId: 'p2', connected: false }, 2500, () => 0).state;
+    s = apply(s, { type: 'DRAW', playerId: 'p1' }, 3000, () => 0).state;
+    s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p1' }, 3500, () => 0).state;
+    s = apply(s, { type: 'END_TURN', playerId: 'p1' }, 3600, () => 0).state;
+    expect(s.currentTurnPlayerId).toBe('p2');
+    expect(s.turnDeadlineMs).toBe(3600 + DEFAULT_GAME_CONFIG.disconnectedTurnDurationMs);
+  });
 });
