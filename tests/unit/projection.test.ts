@@ -85,4 +85,35 @@ describe('projectStateForPlayer', () => {
     const ownerAtExpiry = projectStateForPlayer(state, 'p1', 3000);
     expect(ownerAtExpiry.activeInspections).toEqual([]);
   });
+
+  it('reconcileState never rolls back to an older stateRevision or matchId', async () => {
+    const { reconcileState } = await import('../../client/src/state/view.js');
+    const base = {
+      roomCode: 'ABCDEF',
+      matchId: 1,
+      stateRevision: 5,
+      phase: 'PLAYING' as const,
+      serverNowMs: 1000,
+      viewerId: 'p1',
+      players: [],
+      drawCount: 44,
+      topDiscard: null,
+      myPendingDraw: null,
+      currentTurnPlayerId: 'p1',
+      peekDeadlineMs: null,
+      turnDeadlineMs: null,
+      preDrawLockUntilMs: null,
+      postActionDeadlineMs: null,
+      finalBurstDeadlineMs: null,
+      kabboCallerId: null,
+      opportunity: null,
+      pendingTransfer: null,
+      activeInspections: [],
+      results: null,
+    };
+    const olderRev = { ...base, stateRevision: 4 };
+    const olderMatch = { ...base, matchId: 0, stateRevision: 99 };
+    expect(reconcileState(base, olderRev).stateRevision).toBe(5);
+    expect(reconcileState(base, olderMatch).matchId).toBe(1);
+  });
 });

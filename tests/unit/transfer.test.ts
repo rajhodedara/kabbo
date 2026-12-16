@@ -96,7 +96,7 @@ describe('mandatory transfers', () => {
       ),
     };
 
-    // 10s timeout auto-picks when p1 has >1 cards
+    // 10s timeout auto-picks using injected randomInt (index 1 -> slot 1)
     const burst = apply(
       s,
       { type: 'BURST_ATTEMPT', playerId: 'p1', discardId: opp.discardId, targetPlayerId: 'p2', slotIndex: 0 },
@@ -104,8 +104,9 @@ describe('mandatory transfers', () => {
       () => 0,
     ).state;
     expect(burst.pendingTransfer).not.toBeNull();
-    const timedOut = apply(burst, { type: 'ADVANCE_DEADLINES' }, 11000, () => 0).state;
+    const timedOut = apply(burst, { type: 'ADVANCE_DEADLINES' }, 11000, () => 1).state;
     expect(timedOut.pendingTransfer).toBeNull();
+    expect(timedOut.players[0]!.slots[1]!.card).toBeNull();
     expect(timedOut.players[1]!.slots[0]!.card).not.toBeNull();
   });
 

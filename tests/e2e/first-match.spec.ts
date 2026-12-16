@@ -71,6 +71,8 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
 
     await host.screenshot({ path: 'docs/m3/first-match-results.png' });
   } finally {
+    await host.goto('about:blank').catch(() => {});
+    await guest.goto('about:blank').catch(() => {});
     await hostCtx.close();
     await guestCtx.close();
   }
@@ -112,6 +114,8 @@ test('hands-off timeout: server auto-draws and discards on turn expiry and both 
     await expect(host.getByTestId('draw-count')).toHaveText('Deck: 43');
     await expect(guest.getByTestId('top-discard')).not.toHaveText('Top: None');
   } finally {
+    await host.goto('about:blank').catch(() => {});
+    await guest.goto('about:blank').catch(() => {});
     await hostCtx.close();
     await guestCtx.close();
   }

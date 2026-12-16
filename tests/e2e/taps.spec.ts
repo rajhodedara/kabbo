@@ -39,8 +39,8 @@ test('direct-tap burst attempt shows explicit opportunity status and updates pen
     await guest.locator('[data-testid$="-1"]').first().dblclick();
     await expect(guest.getByTestId('game-table')).toBeVisible();
   } finally {
-    await host.close();
-    await guest.close();
+    await host.goto('about:blank').catch(() => {});
+    await guest.goto('about:blank').catch(() => {});
     await hostCtx.close();
     await guestCtx.close();
   }
@@ -69,8 +69,8 @@ test('150ms simulated RTT preserves server-arrival arbitration', async ({ browse
     await guest.getByRole('button', { name: 'Join room' }).click();
     await expect(guest.getByTestId('room-code')).toHaveText(roomCode);
   } finally {
-    await host.close();
-    await guest.close();
+    await host.goto('about:blank').catch(() => {});
+    await guest.goto('about:blank').catch(() => {});
     await hostCtx.close();
     await guestCtx.close();
   }
