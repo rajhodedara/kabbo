@@ -304,6 +304,12 @@ export class RoomController {
         return { type: 'KING_SWAP', playerId, ownSlotIndex: a.ownSlotIndex };
       case 'KING_SKIP':
         return { type: 'KING_SKIP', playerId };
+      case 'LEAVE_ROOM':
+        return { type: 'LEAVE_ROOM', playerId };
+      case 'OPT_IN_REMATCH':
+        return { type: 'OPT_IN_REMATCH', playerId };
+      case 'RETURN_TO_LOBBY':
+        return { type: 'RETURN_TO_LOBBY', playerId };
     }
   }
 

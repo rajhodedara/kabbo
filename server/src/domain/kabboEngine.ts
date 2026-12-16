@@ -14,6 +14,12 @@ import {
   handleExchangeDrawn,
 } from './turns.js';
 import { computeMatchResults } from './scoring.js';
+import {
+  abandonPlayers,
+  handleOptInRematch,
+  handleReturnToLobby,
+  handleSetConnected,
+} from './lifecycle.js';
 import { handleBurstAttempt } from './bursts.js';
 import { handleTransferCard, settleTransferTimeout } from './transfer.js';
 import {
@@ -48,6 +54,7 @@ export function createInitialLobbyState(
     kabboCallerId: null,
     finalRoundRemainingIds: [],
     lastTurnProducedDiscard: false,
+    rematchOptIns: [],
     opportunity: null,
     pendingTransfer: null,
     activeInspections: [],
@@ -157,6 +164,13 @@ function settleDeadlines(
     };
   }
 
+  const expiredGraceIds = next.players
+    .filter((p) => !p.abandoned && p.graceDeadlineMs !== null && at >= p.graceDeadlineMs)
+    .map((p) => p.id);
+  if (expiredGraceIds.length > 0) {
+    next = abandonPlayers(next, expiredGraceIds, at, randomInt);
+  }
+
   return next;
 }
 
@@ -205,6 +219,7 @@ export function apply(
         ready: false,
         abandoned: false,
         isHost,
+        graceDeadlineMs: null,
         slots: [],
         initialPeeksUsed: 0,
         inspectedInitialSlots: [],
@@ -256,20 +271,7 @@ export function apply(
     }
 
     case 'SET_CONNECTED': {
-      const exists = settled.players.some((p) => p.id === command.playerId);
-      if (!exists) return reject(settled, 'UNAUTHORIZED');
-      result = {
-        state: {
-          ...settled,
-          stateRevision: settled.stateRevision + 1,
-          players: settled.players.map((p) =>
-            p.id === command.playerId ? { ...p, connected: command.connected } : p,
-          ),
-        },
-        accepted: true,
-        reason: 'OK',
-        events: [],
-      };
+      result = handleSetConnected(settled, command.playerId, command.connected, at);
       break;
     }
 
@@ -483,6 +485,28 @@ export function apply(
         at,
         `disc-${settled.stateRevision + 1}`,
       );
+      break;
+    }
+
+    case 'LEAVE_ROOM': {
+      const exists = settled.players.some((p) => p.id === command.playerId && !p.abandoned);
+      if (!exists) return reject(settled, 'UNAUTHORIZED');
+      result = {
+        state: abandonPlayers(settled, [command.playerId], at, randomInt),
+        accepted: true,
+        reason: 'OK',
+        events: [],
+      };
+      break;
+    }
+
+    case 'OPT_IN_REMATCH': {
+      result = handleOptInRematch(settled, command.playerId);
+      break;
+    }
+
+    case 'RETURN_TO_LOBBY': {
+      result = handleReturnToLobby(settled, command.playerId);
       break;
     }
   }

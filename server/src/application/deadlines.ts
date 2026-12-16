@@ -18,5 +18,8 @@ export function getEarliestDeadline(state: InternalGameState): number | null {
   for (const insp of state.activeInspections) {
     consider(insp.expiresAtMs);
   }
+  for (const p of state.players) {
+    if (!p.abandoned) consider(p.graceDeadlineMs);
+  }
   return earliest;
 }

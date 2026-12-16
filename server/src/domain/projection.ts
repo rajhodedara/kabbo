@@ -75,6 +75,7 @@ export function projectStateForPlayer(
     postActionDeadlineMs: state.postActionDeadlineMs,
     finalBurstDeadlineMs: state.finalBurstDeadlineMs,
     kabboCallerId: state.kabboCallerId,
+    rematchOptIns: state.rematchOptIns,
     opportunity: state.opportunity,
     pendingTransfer: state.pendingTransfer
       ? {

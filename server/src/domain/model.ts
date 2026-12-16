@@ -31,6 +31,7 @@ export interface InternalPlayer {
   ready: boolean;
   abandoned: boolean;
   isHost: boolean;
+  graceDeadlineMs: number | null;
   slots: InternalSlot[];
   initialPeeksUsed: number;
   inspectedInitialSlots: number[];
@@ -75,6 +76,7 @@ export interface InternalGameState {
   kabboCallerId: string | null;
   finalRoundRemainingIds: string[];
   lastTurnProducedDiscard: boolean;
+  rematchOptIns: string[];
   opportunity: DiscardOpportunity | null;
   pendingTransfer: InternalTransfer | null;
   activeInspections: InternalInspection[];
@@ -113,6 +115,9 @@ export type Command =
     }
   | { type: 'KING_SWAP'; playerId: string; ownSlotIndex: number }
   | { type: 'KING_SKIP'; playerId: string }
+  | { type: 'LEAVE_ROOM'; playerId: string }
+  | { type: 'OPT_IN_REMATCH'; playerId: string }
+  | { type: 'RETURN_TO_LOBBY'; playerId: string }
   | { type: 'ADVANCE_DEADLINES' };
 
 export interface Transition {

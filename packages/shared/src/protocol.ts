@@ -16,7 +16,10 @@ export type ClientAction =
   | { type: 'USE_POWER' }
   | { type: 'POWER_INSPECT'; targetPlayerId: string; slotIndex: number }
   | { type: 'KING_SWAP'; ownSlotIndex: number }
-  | { type: 'KING_SKIP' };
+  | { type: 'KING_SKIP' }
+  | { type: 'LEAVE_ROOM' }
+  | { type: 'OPT_IN_REMATCH' }
+  | { type: 'RETURN_TO_LOBBY' };
 
 export interface ActionEnvelope {
   requestId: string;

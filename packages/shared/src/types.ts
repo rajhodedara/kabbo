@@ -68,6 +68,7 @@ export interface MatchResults {
   winners: string[];
   players: PlayerScoreResult[];
   callerId: string | null;
+  outcome?: 'NORMAL' | 'FORFEIT' | 'NO_WINNER';
 }
 
 export interface PendingPowerState {
@@ -96,6 +97,7 @@ export interface ProjectedGameState {
   postActionDeadlineMs: number | null;
   finalBurstDeadlineMs: number | null;
   kabboCallerId: string | null;
+  rematchOptIns: string[];
   opportunity: DiscardOpportunity | null;
   pendingTransfer: PendingTransfer | null;
   activeInspections: ActiveInspection[];
