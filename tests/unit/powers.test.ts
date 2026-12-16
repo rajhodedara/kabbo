@@ -160,4 +160,53 @@ describe('special powers (Jack, Queen, King)', () => {
     expect(timedOut.discardPile).toHaveLength(1);
     expect(timedOut.currentTurnPlayerId).toBe('p2');
   });
+
+  it('supports KING_SKIP, rejects invalidated King target, and restricts zero-card Jack/swap', () => {
+    const sK = setupWithDrawnRank(13);
+    const use = apply(sK, { type: 'USE_POWER', playerId: 'p1' }, 2100, () => 0).state;
+    const insp = apply(
+      use,
+      { type: 'POWER_INSPECT', playerId: 'p1', targetPlayerId: 'p2', slotIndex: 0, inspectionId: 'k-skip' },
+      2200,
+      () => 0,
+    ).state;
+
+    // KING_SKIP discards King once and advances post-action
+    const skipped = apply(insp, { type: 'KING_SKIP', playerId: 'p1' }, 2300, () => 0);
+    expect(skipped.accepted).toBe(true);
+    expect(skipped.state.pendingPower).toBeNull();
+    expect(skipped.state.discardPile).toHaveLength(1);
+
+    // Invalidated King target (card removed from slot) -> POWER_TARGET_INVALIDATED
+    const tampered = {
+      ...insp,
+      discardPile: [...insp.discardPile, insp.players[1]!.slots[0]!.card!],
+      players: insp.players.map((p, idx) =>
+        idx === 1
+          ? {
+              ...p,
+              slots: p.slots.map((sl) =>
+                sl.slotIndex === 0 ? { ...sl, card: null } : sl,
+              ),
+            }
+          : p,
+      ),
+    };
+    const badSwap = apply(tampered, { type: 'KING_SWAP', playerId: 'p1', ownSlotIndex: 0 }, 2300, () => 0);
+    expect(badSwap.accepted).toBe(false);
+    expect(badSwap.reason).toBe('POWER_TARGET_INVALIDATED');
+
+    // Zero-card player: Jack unavailable
+    const sJ = setupWithDrawnRank(11);
+    const p1Zero = {
+      ...sJ,
+      players: sJ.players.map((p, idx) =>
+        idx === 0 ? { ...p, slots: p.slots.map((sl) => ({ ...sl, card: null })) } : p,
+      ),
+      discardPile: [...sJ.discardPile, ...sJ.players[0]!.slots.map((sl) => sl.card!)],
+    };
+    const zeroJack = apply(p1Zero, { type: 'USE_POWER', playerId: 'p1' }, 2100, () => 0);
+    expect(zeroJack.accepted).toBe(false);
+    expect(zeroJack.reason).toBe('ZERO_CARDS');
+  });
 });
