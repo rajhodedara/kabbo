@@ -53,6 +53,16 @@ export const clientActionSchema = z.discriminatedUnion('type', [
       slotIndex: z.number().int().min(0),
     })
     .strict(),
+  z.object({ type: z.literal('USE_POWER') }).strict(),
+  z
+    .object({
+      type: z.literal('POWER_INSPECT'),
+      targetPlayerId: z.string().min(1).max(64),
+      slotIndex: z.number().int().min(0),
+    })
+    .strict(),
+  z.object({ type: z.literal('KING_SWAP'), ownSlotIndex: z.number().int().min(0) }).strict(),
+  z.object({ type: z.literal('KING_SKIP') }).strict(),
 ]);
 
 export const actionEnvelopeSchema = z

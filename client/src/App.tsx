@@ -105,6 +105,7 @@ export const App: React.FC = () => {
     isMyTurn &&
     (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') &&
     !state.myPendingDraw &&
+    !state.myPendingPower &&
     state.postActionDeadlineMs === null &&
     (state.preDrawLockUntilMs === null || nowMs >= state.preDrawLockUntilMs);
   const canCallKabbo =
@@ -112,6 +113,7 @@ export const App: React.FC = () => {
     state.phase === 'PLAYING' &&
     state.kabboCallerId === null &&
     !state.myPendingDraw &&
+    !state.myPendingPower &&
     (state.postActionDeadlineMs !== null ||
       state.preDrawLockUntilMs === null ||
       nowMs >= state.preDrawLockUntilMs);
@@ -119,7 +121,13 @@ export const App: React.FC = () => {
     isMyTurn &&
     (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') &&
     state.postActionDeadlineMs !== null &&
-    !state.myPendingDraw;
+    !state.myPendingDraw &&
+    !state.myPendingPower;
+  const isPowerCard =
+    state.myPendingDraw !== null &&
+    (state.myPendingDraw.rank === 11 ||
+      state.myPendingDraw.rank === 12 ||
+      state.myPendingDraw.rank === 13);
 
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
     if (state.pendingTransfer) {
@@ -129,6 +137,21 @@ export const App: React.FC = () => {
           transferId: state.pendingTransfer.transferId,
           slotIndex,
         });
+      }
+      return;
+    }
+    if (state.myPendingPower) {
+      if (state.myPendingPower.stage === 'SELECT_TARGET') {
+        sendAction({
+          type: 'POWER_INSPECT',
+          targetPlayerId: playerId,
+          slotIndex,
+        });
+      } else if (
+        state.myPendingPower.stage === 'KING_DECISION' &&
+        playerId === state.viewerId
+      ) {
+        sendAction({ type: 'KING_SWAP', ownSlotIndex: slotIndex });
       }
       return;
     }
@@ -208,6 +231,32 @@ export const App: React.FC = () => {
             >
               Discard drawn
             </button>
+            {isPowerCard && (
+              <button
+                type="button"
+                onClick={() => sendAction({ type: 'USE_POWER' })}
+              >
+                Use power
+              </button>
+            )}
+          </>
+        )}
+
+        {state.myPendingPower && (
+          <>
+            <span data-testid="power-status">
+              {state.myPendingPower.stage === 'SELECT_TARGET'
+                ? `${state.myPendingPower.powerType}: select ${state.myPendingPower.powerType === 'JACK' ? 'own' : 'opponent'} slot`
+                : 'KING: tap own slot to swap or skip'}
+            </span>
+            {state.myPendingPower.stage === 'KING_DECISION' && (
+              <button
+                type="button"
+                onClick={() => sendAction({ type: 'KING_SKIP' })}
+              >
+                Skip swap
+              </button>
+            )}
           </>
         )}
 

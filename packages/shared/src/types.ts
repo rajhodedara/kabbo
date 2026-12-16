@@ -70,6 +70,13 @@ export interface MatchResults {
   callerId: string | null;
 }
 
+export interface PendingPowerState {
+  powerType: 'JACK' | 'QUEEN' | 'KING';
+  stage: 'SELECT_TARGET' | 'KING_DECISION';
+  targetPlayerId?: string;
+  targetSlotIndex?: number;
+}
+
 export interface ProjectedGameState {
   roomCode: string;
   matchId: number;
@@ -81,6 +88,7 @@ export interface ProjectedGameState {
   drawCount: number;
   topDiscard: Card | null;
   myPendingDraw: Card | null;
+  myPendingPower: PendingPowerState | null;
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;

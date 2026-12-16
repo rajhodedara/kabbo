@@ -12,7 +12,11 @@ export type ClientAction =
   | { type: 'END_TURN' }
   | { type: 'CALL_KABBO' }
   | { type: 'BURST_ATTEMPT'; discardId: string; targetPlayerId: string; slotIndex: number }
-  | { type: 'TRANSFER_CARD'; transferId: string; slotIndex: number };
+  | { type: 'TRANSFER_CARD'; transferId: string; slotIndex: number }
+  | { type: 'USE_POWER' }
+  | { type: 'POWER_INSPECT'; targetPlayerId: string; slotIndex: number }
+  | { type: 'KING_SWAP'; ownSlotIndex: number }
+  | { type: 'KING_SKIP' };
 
 export interface ActionEnvelope {
   requestId: string;
@@ -55,6 +59,10 @@ export type ReasonCode =
   | 'TRANSFER_PENDING'
   | 'TRANSFER_NOT_FOUND'
   | 'NOT_TRANSFER_GIVER'
+  | 'NO_PENDING_POWER'
+  | 'NOT_A_POWER_CARD'
+  | 'INVALID_POWER_TARGET'
+  | 'POWER_TARGET_INVALIDATED'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 

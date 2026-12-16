@@ -45,6 +45,16 @@ export interface InternalTransfer extends PendingTransfer {
   pausedAtMs: number;
 }
 
+export interface InternalPendingPower {
+  playerId: string;
+  card: InternalCard;
+  powerType: 'JACK' | 'QUEEN' | 'KING';
+  stage: 'SELECT_TARGET' | 'KING_DECISION';
+  targetPlayerId?: string;
+  targetSlotIndex?: number;
+  inspectedCardId?: string;
+}
+
 export interface InternalGameState {
   roomCode: string;
   matchId: number;
@@ -55,7 +65,7 @@ export interface InternalGameState {
   drawPile: InternalCard[];
   discardPile: InternalCard[];
   pendingDraw: { playerId: string; card: InternalCard } | null;
-  pendingPower: { playerId: string; card: InternalCard } | null;
+  pendingPower: InternalPendingPower | null;
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;
@@ -93,6 +103,16 @@ export type Command =
       slotIndex: number;
     }
   | { type: 'TRANSFER_CARD'; playerId: string; transferId: string; slotIndex: number }
+  | { type: 'USE_POWER'; playerId: string }
+  | {
+      type: 'POWER_INSPECT';
+      playerId: string;
+      targetPlayerId: string;
+      slotIndex: number;
+      inspectionId: string;
+    }
+  | { type: 'KING_SWAP'; playerId: string; ownSlotIndex: number }
+  | { type: 'KING_SKIP'; playerId: string }
   | { type: 'ADVANCE_DEADLINES' };
 
 export interface Transition {

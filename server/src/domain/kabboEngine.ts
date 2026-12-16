@@ -16,6 +16,12 @@ import {
 import { computeMatchResults } from './scoring.js';
 import { handleBurstAttempt } from './bursts.js';
 import { handleTransferCard, settleTransferTimeout } from './transfer.js';
+import {
+  handleKingSkip,
+  handleKingSwap,
+  handlePowerInspect,
+  handleUsePower,
+} from './powers.js';
 import type { Command, InternalGameState, InternalPlayer, Transition } from './model.js';
 
 export function createInitialLobbyState(
@@ -101,6 +107,22 @@ function settleDeadlines(
           `disc-${next.stateRevision + 1}`,
         );
         next = advanceTurn(disc.state, next.turnDeadlineMs);
+      } else if (next.pendingPower) {
+        const powerCard = next.pendingPower.card;
+        const afterPower = {
+          ...next,
+          stateRevision: next.stateRevision + 1,
+          pendingPower: null,
+          discardPile: [...next.discardPile, powerCard],
+          preDrawLockUntilMs: next.turnDeadlineMs + next.config.preDrawLockDurationMs,
+          lastTurnProducedDiscard: true,
+          opportunity: {
+            discardId: `disc-${next.stateRevision + 1}`,
+            status: 'UNCLAIMED' as const,
+            card: { suit: powerCard.suit, rank: powerCard.rank },
+          },
+        };
+        next = advanceTurn(afterPower, next.turnDeadlineMs);
       } else {
         const drawn = handleDraw(next, next.currentTurnPlayerId, next.turnDeadlineMs, randomInt);
         if (drawn.state.phase === 'ENDED') {
@@ -416,6 +438,50 @@ export function apply(
         command.transferId,
         command.slotIndex,
         at,
+      );
+      break;
+    }
+
+    case 'USE_POWER': {
+      result = handleUsePower(
+        settled,
+        command.playerId,
+        at,
+        `disc-${settled.stateRevision + 1}`,
+      );
+      break;
+    }
+
+    case 'POWER_INSPECT': {
+      result = handlePowerInspect(
+        settled,
+        command.playerId,
+        command.targetPlayerId,
+        command.slotIndex,
+        command.inspectionId,
+        at,
+        `disc-${settled.stateRevision + 1}`,
+      );
+      break;
+    }
+
+    case 'KING_SWAP': {
+      result = handleKingSwap(
+        settled,
+        command.playerId,
+        command.ownSlotIndex,
+        at,
+        `disc-${settled.stateRevision + 1}`,
+      );
+      break;
+    }
+
+    case 'KING_SKIP': {
+      result = handleKingSkip(
+        settled,
+        command.playerId,
+        at,
+        `disc-${settled.stateRevision + 1}`,
       );
       break;
     }

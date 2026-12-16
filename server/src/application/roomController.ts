@@ -290,6 +290,20 @@ export class RoomController {
           transferId: a.transferId,
           slotIndex: a.slotIndex,
         };
+      case 'USE_POWER':
+        return { type: 'USE_POWER', playerId };
+      case 'POWER_INSPECT':
+        return {
+          type: 'POWER_INSPECT',
+          playerId,
+          targetPlayerId: a.targetPlayerId,
+          slotIndex: a.slotIndex,
+          inspectionId: this.deps.randomId(),
+        };
+      case 'KING_SWAP':
+        return { type: 'KING_SWAP', playerId, ownSlotIndex: a.ownSlotIndex };
+      case 'KING_SKIP':
+        return { type: 'KING_SKIP', playerId };
     }
   }
 

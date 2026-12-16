@@ -30,6 +30,20 @@ export function projectStateForPlayer(
       ? { suit: state.pendingDraw.card.suit, rank: state.pendingDraw.card.rank }
       : null;
 
+  const myPendingPower =
+    state.pendingPower && state.pendingPower.playerId === viewerId
+      ? {
+          powerType: state.pendingPower.powerType,
+          stage: state.pendingPower.stage,
+          ...(state.pendingPower.targetPlayerId !== undefined
+            ? { targetPlayerId: state.pendingPower.targetPlayerId }
+            : {}),
+          ...(state.pendingPower.targetSlotIndex !== undefined
+            ? { targetSlotIndex: state.pendingPower.targetSlotIndex }
+            : {}),
+        }
+      : null;
+
   return {
     roomCode: state.roomCode,
     matchId: state.matchId,
@@ -53,6 +67,7 @@ export function projectStateForPlayer(
     drawCount: state.drawPile.length,
     topDiscard,
     myPendingDraw,
+    myPendingPower,
     currentTurnPlayerId: state.currentTurnPlayerId,
     peekDeadlineMs: state.peekDeadlineMs,
     turnDeadlineMs: state.turnDeadlineMs,
