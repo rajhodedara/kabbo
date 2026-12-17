@@ -98,7 +98,12 @@ export const App: React.FC = () => {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    const id = setInterval(() => setNowMs(Date.now()), 100);
+    const id = setInterval(() => {
+      setNowMs((prev) => {
+        const cur = Date.now();
+        return cur - prev >= 250 ? cur : prev;
+      });
+    }, 250);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(id);
