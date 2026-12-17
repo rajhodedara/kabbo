@@ -6,6 +6,7 @@ test.describe('R3 client & multiplayer completion', () => {
     const guestCtx = await browser.newContext();
     const host = await hostCtx.newPage();
     const guest = await guestCtx.newPage();
+    let testErr: unknown;
 
     try {
       await host.goto('/');
@@ -46,12 +47,17 @@ test.describe('R3 client & multiplayer completion', () => {
       await guest.getByRole('button', { name: 'Leave room' }).click();
       await expect(guest.getByLabel('Nickname')).toBeVisible();
       await expect(host.getByTestId('results-outcome')).toContainText('Forfeit win');
+    } catch (err) {
+      testErr = err;
     } finally {
       await host.goto('about:blank').catch(() => {});
       await guest.goto('about:blank').catch(() => {});
-      await hostCtx.close();
-      await guestCtx.close();
+      await host.close().catch(() => {});
+      await guest.close().catch(() => {});
+      await Promise.race([hostCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      await Promise.race([guestCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     }
+    if (testErr) throw testErr;
   });
 
   test('two consecutive matches with rematch roster change and host migration', async ({ browser }) => {
@@ -62,6 +68,7 @@ test.describe('R3 client & multiplayer completion', () => {
     const p1 = await ctx1.newPage();
     const p2 = await ctx2.newPage();
     const p3 = await ctx3.newPage();
+    let testErr: unknown;
 
     try {
       await p1.goto('/');
@@ -144,13 +151,19 @@ test.describe('R3 client & multiplayer completion', () => {
 
       await expect(p2.getByTestId('results')).toBeVisible({ timeout: 8000 });
       await expect(p3.getByTestId('results')).toBeVisible({ timeout: 8000 });
+    } catch (err) {
+      testErr = err;
     } finally {
       await p1.goto('about:blank').catch(() => {});
       await p2.goto('about:blank').catch(() => {});
       await p3.goto('about:blank').catch(() => {});
-      await ctx1.close();
-      await ctx2.close();
-      await ctx3.close();
+      await p1.close().catch(() => {});
+      await p2.close().catch(() => {});
+      await p3.close().catch(() => {});
+      await Promise.race([ctx1.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      await Promise.race([ctx2.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      await Promise.race([ctx3.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     }
+    if (testErr) throw testErr;
   });
 });

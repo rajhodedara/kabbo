@@ -90,9 +90,12 @@ test('power inspection is visible only to actor and unmounted on dismissal acros
     await actor.goto('about:blank').catch(() => {});
     await target.goto('about:blank').catch(() => {});
     await bystander.goto('about:blank').catch(() => {});
-    await actorCtx.close().catch(() => {});
-    await targetCtx.close().catch(() => {});
-    await bystanderCtx.close().catch(() => {});
+    await actor.close().catch(() => {});
+    await target.close().catch(() => {});
+    await bystander.close().catch(() => {});
+    await Promise.race([actorCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([targetCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([bystanderCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   }
   if (testErr) throw testErr;
 });

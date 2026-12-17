@@ -79,8 +79,10 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
   } finally {
     await host.goto('about:blank').catch(() => {});
     await guest.goto('about:blank').catch(() => {});
-    await hostCtx.close().catch(() => {});
-    await guestCtx.close().catch(() => {});
+    await host.close().catch(() => {});
+    await guest.close().catch(() => {});
+    await Promise.race([hostCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([guestCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   }
   if (testErr) throw testErr;
 });
@@ -126,8 +128,10 @@ test('hands-off timeout: server auto-draws and discards on turn expiry and both 
   } finally {
     await host.goto('about:blank').catch(() => {});
     await guest.goto('about:blank').catch(() => {});
-    await hostCtx.close().catch(() => {});
-    await guestCtx.close().catch(() => {});
+    await host.close().catch(() => {});
+    await guest.close().catch(() => {});
+    await Promise.race([hostCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([guestCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   }
   if (testErr) throw testErr;
 });
