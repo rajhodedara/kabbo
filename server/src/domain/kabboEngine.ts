@@ -23,6 +23,7 @@ import {
 import { handleBurstAttempt } from './bursts.js';
 import { handleTransferCard, settleTransferTimeout } from './transfer.js';
 import {
+  completePowerDiscard,
   handleKingSkip,
   handleKingSwap,
   handlePowerInspect,
@@ -66,13 +67,43 @@ function reject(state: InternalGameState, reason: Transition['reason']): Transit
   return { state, accepted: false, reason, events: [] };
 }
 
-function settleDeadlines(
+function getEarliestDueDeadline(state: InternalGameState): number | null {
+  let earliest: number | null = null;
+  const consider = (ts: number | null | undefined) => {
+    if (ts === null || ts === undefined) return;
+    if (earliest === null || ts < earliest) earliest = ts;
+  };
+
+  if (state.phase === 'INITIAL_PEEK') {
+    consider(state.peekDeadlineMs);
+  }
+  if (state.pendingTransfer) {
+    consider(state.pendingTransfer.deadlineMs);
+  } else if (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') {
+    consider(state.turnDeadlineMs);
+    consider(state.postActionDeadlineMs);
+  }
+  if (state.phase === 'FINAL_BURST_WAIT') {
+    consider(state.finalBurstDeadlineMs);
+  }
+  for (const insp of state.activeInspections) {
+    consider(insp.expiresAtMs);
+  }
+  for (const p of state.players) {
+    if (!p.abandoned) consider(p.graceDeadlineMs);
+  }
+  return earliest;
+}
+
+function settleAtInstant(
   state: InternalGameState,
-  at: number,
+  t: number,
   randomInt: (upper: number) => number,
 ): InternalGameState {
   let next = state;
-  const liveInspections = next.activeInspections.filter((i) => at < i.expiresAtMs);
+
+  // 1. Expire grants and windows first at equality
+  const liveInspections = next.activeInspections.filter((i) => t < i.expiresAtMs);
   if (liveInspections.length !== next.activeInspections.length) {
     next = {
       ...next,
@@ -81,10 +112,52 @@ function settleDeadlines(
     };
   }
 
-  if (next.phase === 'INITIAL_PEEK' && next.peekDeadlineMs !== null && at >= next.peekDeadlineMs) {
+  if (
+    next.phase === 'FINAL_BURST_WAIT' &&
+    next.finalBurstDeadlineMs !== null &&
+    t >= next.finalBurstDeadlineMs
+  ) {
+    next = {
+      ...next,
+      stateRevision: next.stateRevision + 1,
+      finalBurstDeadlineMs: null,
+      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
+    };
+  }
+
+  // 2. Settle due transfers and simultaneous departures
+  next = settleTransferTimeout(next, t, randomInt);
+
+  const expiredGraceIds = next.players
+    .filter((p) => !p.abandoned && p.graceDeadlineMs !== null && t >= p.graceDeadlineMs)
+    .map((p) => p.id);
+  if (expiredGraceIds.length > 0) {
+    next = abandonPlayers(next, expiredGraceIds, t, randomInt);
+  }
+
+  // 3. Process still-current phase or turn deadlines once
+  if (
+    next.phase === 'FINAL_BURST_WAIT' &&
+    next.finalBurstDeadlineMs === null &&
+    next.pendingTransfer === null
+  ) {
+    next = {
+      ...next,
+      stateRevision: next.stateRevision + 1,
+      phase: 'ENDED',
+      results: computeMatchResults(next.players, next.kabboCallerId),
+    };
+  }
+
+  if (next.phase === 'INITIAL_PEEK' && next.peekDeadlineMs !== null && t >= next.peekDeadlineMs) {
     const firstActive = next.players
       .filter((p) => !p.abandoned)
       .sort((a, b) => a.joinedOrder - b.joinedOrder)[0];
+    const firstBudget = firstActive
+      ? firstActive.connected
+        ? next.config.turnDurationMs
+        : next.config.disconnectedTurnDurationMs
+      : 0;
     next = {
       ...next,
       stateRevision: next.stateRevision + 1,
@@ -92,85 +165,64 @@ function settleDeadlines(
       activeInspections: [],
       peekDeadlineMs: null,
       currentTurnPlayerId: firstActive ? firstActive.id : null,
-      turnDeadlineMs: firstActive ? at + next.config.turnDurationMs : null,
+      turnDeadlineMs: firstActive ? t + firstBudget : null,
     };
   }
-
-  next = settleTransferTimeout(next, at, randomInt);
 
   if (
     next.pendingTransfer === null &&
     (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
     next.currentTurnPlayerId !== null
   ) {
-    if (next.postActionDeadlineMs !== null && at >= next.postActionDeadlineMs) {
-      next = advanceTurn(next, next.postActionDeadlineMs);
-    } else if (next.turnDeadlineMs !== null && at >= next.turnDeadlineMs) {
+    if (next.postActionDeadlineMs !== null && t >= next.postActionDeadlineMs) {
+      next = advanceTurn(next, t);
+    } else if (next.turnDeadlineMs !== null && t >= next.turnDeadlineMs) {
       if (next.pendingDraw) {
         const disc = handleDiscardDrawn(
           next,
           next.currentTurnPlayerId,
-          next.turnDeadlineMs,
+          t,
           `disc-${next.stateRevision + 1}`,
         );
-        next = advanceTurn(disc.state, next.turnDeadlineMs);
+        next = advanceTurn(disc.state, t);
       } else if (next.pendingPower) {
-        const powerCard = next.pendingPower.card;
-        const afterPower = {
-          ...next,
-          stateRevision: next.stateRevision + 1,
-          pendingPower: null,
-          discardPile: [...next.discardPile, powerCard],
-          preDrawLockUntilMs: next.turnDeadlineMs + next.config.preDrawLockDurationMs,
-          lastTurnProducedDiscard: true,
-          opportunity: {
-            discardId: `disc-${next.stateRevision + 1}`,
-            status: 'UNCLAIMED' as const,
-            card: { suit: powerCard.suit, rank: powerCard.rank },
-          },
-        };
-        next = advanceTurn(afterPower, next.turnDeadlineMs);
+        const afterPower = completePowerDiscard(next, t, `disc-${next.stateRevision + 1}`);
+        next = advanceTurn(afterPower, t);
       } else {
-        const drawn = handleDraw(next, next.currentTurnPlayerId, next.turnDeadlineMs, randomInt);
+        const drawn = handleDraw(next, next.currentTurnPlayerId, t, randomInt);
         if (drawn.state.phase === 'ENDED') {
           next = drawn.state;
         } else if (drawn.accepted) {
           const disc = handleDiscardDrawn(
             drawn.state,
             next.currentTurnPlayerId,
-            next.turnDeadlineMs,
+            t,
             `disc-${drawn.state.stateRevision + 1}`,
           );
-          next = advanceTurn(disc.state, next.turnDeadlineMs);
+          next = advanceTurn(disc.state, t);
         } else {
-          next = advanceTurn(next, next.turnDeadlineMs);
+          next = advanceTurn(next, t);
         }
       }
     }
   }
 
-  if (
-    next.phase === 'FINAL_BURST_WAIT' &&
-    next.finalBurstDeadlineMs !== null &&
-    at >= next.finalBurstDeadlineMs
-  ) {
-    next = {
-      ...next,
-      stateRevision: next.stateRevision + 1,
-      phase: 'ENDED',
-      finalBurstDeadlineMs: null,
-      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
-      results: computeMatchResults(next.players, next.kabboCallerId),
-    };
-  }
+  return next;
+}
 
-  const expiredGraceIds = next.players
-    .filter((p) => !p.abandoned && p.graceDeadlineMs !== null && at >= p.graceDeadlineMs)
-    .map((p) => p.id);
-  if (expiredGraceIds.length > 0) {
-    next = abandonPlayers(next, expiredGraceIds, at, randomInt);
+function settleDeadlines(
+  state: InternalGameState,
+  at: number,
+  randomInt: (upper: number) => number,
+): InternalGameState {
+  let next = state;
+  for (let guard = 0; guard < 256; guard++) {
+    const earliest = getEarliestDueDeadline(next);
+    if (earliest === null || earliest > at) break;
+    const after = settleAtInstant(next, earliest, randomInt);
+    if (after === next) break;
+    next = after;
   }
-
   return next;
 }
 

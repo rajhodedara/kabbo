@@ -96,6 +96,11 @@ export function handlePeekDone(
       .filter((p) => !p.abandoned)
       .sort((a, b) => a.joinedOrder - b.joinedOrder)[0];
     const nextRev = state.stateRevision + 1;
+    const firstBudget = firstActive
+      ? firstActive.connected
+        ? state.config.turnDurationMs
+        : state.config.disconnectedTurnDurationMs
+      : 0;
     const nextState: InternalGameState = {
       ...state,
       stateRevision: nextRev,
@@ -104,7 +109,7 @@ export function handlePeekDone(
       activeInspections: [],
       peekDeadlineMs: null,
       currentTurnPlayerId: firstActive ? firstActive.id : null,
-      turnDeadlineMs: firstActive ? at + state.config.turnDurationMs : null,
+      turnDeadlineMs: firstActive ? at + firstBudget : null,
     };
     return {
       state: nextState,

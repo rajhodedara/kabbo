@@ -1,4 +1,20 @@
 import type { InternalGameState, Transition } from './model.js';
+import { computeMatchResults } from './scoring.js';
+
+function finalizeIfFinalBurstSettled(state: InternalGameState): InternalGameState {
+  if (
+    state.phase === 'FINAL_BURST_WAIT' &&
+    state.finalBurstDeadlineMs === null &&
+    state.pendingTransfer === null
+  ) {
+    return {
+      ...state,
+      phase: 'ENDED',
+      results: computeMatchResults(state.players, state.kabboCallerId),
+    };
+  }
+  return state;
+}
 
 function reject(state: InternalGameState, reason: Transition['reason']): Transition {
   return { state, accepted: false, reason, events: [] };
@@ -61,7 +77,7 @@ export function handleTransferCard(
   if (!giver || !slot || !slot.card) return reject(state, 'INVALID_SLOT');
 
   return {
-    state: applyTransfer(state, slotIndex, at),
+    state: finalizeIfFinalBurstSettled(applyTransfer(state, slotIndex, at)),
     accepted: true,
     reason: 'OK',
     events: [],
@@ -80,15 +96,15 @@ export function settleTransferTimeout(
   const occupied = giver?.slots.filter((s) => s.card !== null) ?? [];
   if (occupied.length === 0) {
     const pauseDelta = Math.max(0, tr.deadlineMs - tr.pausedAtMs);
-    return {
+    return finalizeIfFinalBurstSettled({
       ...state,
       stateRevision: state.stateRevision + 1,
       turnDeadlineMs: state.turnDeadlineMs !== null ? state.turnDeadlineMs + pauseDelta : null,
       postActionDeadlineMs:
         state.postActionDeadlineMs !== null ? state.postActionDeadlineMs + pauseDelta : null,
       pendingTransfer: null,
-    };
+    });
   }
   const picked = occupied[randomInt(occupied.length)]!;
-  return applyTransfer(state, picked.slotIndex, tr.deadlineMs);
+  return finalizeIfFinalBurstSettled(applyTransfer(state, picked.slotIndex, tr.deadlineMs));
 }

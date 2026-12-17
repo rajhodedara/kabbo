@@ -61,14 +61,17 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
       ? state.config.turnDurationMs
       : state.config.disconnectedTurnDurationMs;
     return {
-      ...state,
-      stateRevision: state.stateRevision + 1,
-      finalRoundRemainingIds: remaining,
-      currentTurnPlayerId: nextId,
-      turnDeadlineMs: at + budget,
-      postActionDeadlineMs: null,
-      lastTurnProducedDiscard: false,
-    };
+    ...state,
+    stateRevision: state.stateRevision + 1,
+    finalRoundRemainingIds: remaining,
+    currentTurnPlayerId: nextId,
+    turnDeadlineMs: at + budget,
+    postActionDeadlineMs: null,
+    lastTurnProducedDiscard: false,
+    ...(state.pendingTransfer
+      ? { pendingTransfer: { ...state.pendingTransfer, pausedAtMs: at } }
+      : {}),
+  };
   }
 
   const nextId = state.currentTurnPlayerId
@@ -87,6 +90,9 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
     turnDeadlineMs: at + budget,
     postActionDeadlineMs: null,
     lastTurnProducedDiscard: false,
+    ...(state.pendingTransfer
+      ? { pendingTransfer: { ...state.pendingTransfer, pausedAtMs: at } }
+      : {}),
   };
 }
 
@@ -100,6 +106,7 @@ export function handleDraw(
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (state.pendingDraw !== null) return reject(state, 'ALREADY_DRAWN');
+  if (state.pendingPower !== null) return reject(state, 'UNRESOLVED_ACTION');
   if (state.postActionDeadlineMs !== null) return reject(state, 'ALREADY_DRAWN');
   if (state.preDrawLockUntilMs !== null && at < state.preDrawLockUntilMs) {
     return reject(state, 'PRE_DRAW_LOCKED');
@@ -147,6 +154,7 @@ export function handleDiscardDrawn(
   if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
+  if (state.pendingPower !== null) return reject(state, 'UNRESOLVED_ACTION');
   if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) {
     return reject(state, 'NO_PENDING_DRAW');
   }
@@ -186,6 +194,7 @@ export function handleExchangeDrawn(
   if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
+  if (state.pendingPower !== null) return reject(state, 'UNRESOLVED_ACTION');
   if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) {
     return reject(state, 'NO_PENDING_DRAW');
   }
@@ -239,6 +248,7 @@ export function handleEndTurn(
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (state.pendingDraw !== null) return reject(state, 'UNRESOLVED_ACTION');
+  if (state.pendingPower !== null) return reject(state, 'UNRESOLVED_ACTION');
   if (state.postActionDeadlineMs === null) return reject(state, 'UNRESOLVED_ACTION');
 
   return {
@@ -254,10 +264,12 @@ export function handleCallKabbo(
   playerId: string,
   at: number,
 ): Transition {
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (state.phase !== 'PLAYING') return reject(state, 'INVALID_PHASE');
   if (state.kabboCallerId !== null) return reject(state, 'KABBO_ALREADY_CALLED');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
   if (state.pendingDraw !== null) return reject(state, 'UNRESOLVED_ACTION');
+  if (state.pendingPower !== null) return reject(state, 'UNRESOLVED_ACTION');
 
   const isPostAction = state.postActionDeadlineMs !== null;
   if (!isPostAction && state.preDrawLockUntilMs !== null && at < state.preDrawLockUntilMs) {

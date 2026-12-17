@@ -61,11 +61,26 @@ export class RoomController {
   enqueueInternal(command: Command): Promise<void> {
     const stampedAt = this.deps.now();
     const task = this.queue.then(() => {
+      const prevRev = this.state.stateRevision;
+      const prevPhase = this.state.phase;
       const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
       this.state = transition.state;
       this.rescheduleWake();
       if (transition.accepted) {
         this.broadcastState(transition.events);
+      } else if (this.state.stateRevision !== prevRev) {
+        const events: PublicEvent[] =
+          this.state.phase !== prevPhase
+            ? [
+                {
+                  matchId: this.state.matchId,
+                  stateRevision: this.state.stateRevision,
+                  type: 'PHASE_CHANGED',
+                  phase: this.state.phase,
+                },
+              ]
+            : [];
+        this.broadcastState(events);
       }
     });
     this.queue = task.catch(() => {});
@@ -184,6 +199,8 @@ export class RoomController {
       }
       this.highWaterSeq.set(playerId, envelope.actionSeq);
 
+      const prevRev = this.state.stateRevision;
+      const prevPhase = this.state.phase;
       const cmd = this.toCommand(playerId, envelope);
       const transition = apply(this.state, cmd, stampedAt, this.deps.randomInt);
       this.state = transition.state;
@@ -209,6 +226,19 @@ export class RoomController {
 
       if (transition.accepted) {
         this.broadcastState(transition.events);
+      } else if (this.state.stateRevision !== prevRev) {
+        const events: PublicEvent[] =
+          this.state.phase !== prevPhase
+            ? [
+                {
+                  matchId: this.state.matchId,
+                  stateRevision: this.state.stateRevision,
+                  type: 'PHASE_CHANGED',
+                  phase: this.state.phase,
+                },
+              ]
+            : [];
+        this.broadcastState(events);
       }
 
       return ack;

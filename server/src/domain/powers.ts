@@ -8,7 +8,7 @@ function isPlayPhase(phase: InternalGameState['phase']): boolean {
   return phase === 'PLAYING' || phase === 'FINAL_ROUND';
 }
 
-function completePowerDiscard(
+export function completePowerDiscard(
   state: InternalGameState,
   at: number,
   discardId: string,
@@ -42,6 +42,9 @@ export function handleUsePower(
   if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
   if (!isPlayPhase(state.phase)) return reject(state, 'INVALID_PHASE');
   if (state.currentTurnPlayerId !== playerId) return reject(state, 'NOT_YOUR_TURN');
+  if (state.pendingPower !== null || state.postActionDeadlineMs !== null) {
+    return reject(state, 'UNRESOLVED_ACTION');
+  }
   if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) {
     return reject(state, 'NO_PENDING_DRAW');
   }

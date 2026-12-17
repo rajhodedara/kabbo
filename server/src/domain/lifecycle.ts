@@ -1,6 +1,8 @@
 import { shuffleDeck } from './cards.js';
 import type { InternalCard, InternalGameState, Transition } from './model.js';
-import { advanceTurn } from './turns.js';
+import { completePowerDiscard } from './powers.js';
+import { computeMatchResults, scoreHand } from './scoring.js';
+import { advanceTurn, handleDiscardDrawn, handleDraw } from './turns.js';
 import { settleTransferTimeout } from './transfer.js';
 
 function reject(state: InternalGameState, reason: Transition['reason']): Transition {
@@ -46,11 +48,17 @@ export function handleSetConnected(
     }
   }
 
+  const needsHostElection =
+    connected &&
+    !player.abandoned &&
+    !state.players.some((p) => p.isHost && !p.abandoned);
+
   const nextPlayers = state.players.map((p) =>
     p.id === playerId
       ? {
           ...p,
           connected,
+          ...(needsHostElection ? { isHost: true } : {}),
           graceDeadlineMs:
             !connected && state.phase !== 'LOBBY' && state.phase !== 'ENDED' && !p.abandoned
               ? at + state.config.reconnectGraceDurationMs
@@ -95,6 +103,43 @@ export function abandonPlayers(
       at,
       randomInt,
     );
+  }
+
+  // Settle active turn obligations for departing active player using timeout rules
+  if (
+    next.phase !== 'ENDED' &&
+    next.phase !== 'LOBBY' &&
+    next.currentTurnPlayerId &&
+    departedSet.has(next.currentTurnPlayerId)
+  ) {
+    if (next.pendingDraw && departedSet.has(next.pendingDraw.playerId)) {
+      next = handleDiscardDrawn(
+        next,
+        next.pendingDraw.playerId,
+        at,
+        `disc-${next.stateRevision + 1}`,
+      ).state;
+    } else if (next.pendingPower && departedSet.has(next.pendingPower.playerId)) {
+      next = completePowerDiscard(next, at, `disc-${next.stateRevision + 1}`);
+    } else if (
+      (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
+      next.pendingDraw === null &&
+      next.pendingPower === null &&
+      next.postActionDeadlineMs === null &&
+      (next.preDrawLockUntilMs === null || at >= next.preDrawLockUntilMs)
+    ) {
+      const drawn = handleDraw(next, next.currentTurnPlayerId, at, randomInt);
+      if (drawn.state.phase === 'ENDED') {
+        next = drawn.state;
+      } else if (drawn.accepted) {
+        next = handleDiscardDrawn(
+          drawn.state,
+          next.currentTurnPlayerId,
+          at,
+          `disc-${drawn.state.stateRevision + 1}`,
+        ).state;
+      }
+    }
   }
 
   const returnedCards: InternalCard[] = [];
@@ -146,12 +191,34 @@ export function abandonPlayers(
     stateRevision: next.stateRevision + 1,
     players: migratedPlayers,
     drawPile: nextDrawPile,
-    activeInspections: next.activeInspections.filter((i) => !departedSet.has(i.viewerId)),
+    activeInspections: next.activeInspections.filter(
+      (i) => !departedSet.has(i.viewerId) && !departedSet.has(i.targetPlayerId),
+    ),
     finalRoundRemainingIds: next.finalRoundRemainingIds.filter((id) => !departedSet.has(id)),
+    rematchOptIns: next.rematchOptIns.filter((id) => !departedSet.has(id)),
   };
 
-  if (next.phase === 'LOBBY') {
+  if (next.phase === 'LOBBY' || next.phase === 'ENDED') {
     return next;
+  }
+
+  // Auto-skip surviving player's power if target departed or no valid target remains
+  if (next.pendingPower) {
+    const pp = next.pendingPower;
+    if (pp.stage === 'KING_DECISION' && pp.targetPlayerId && departedSet.has(pp.targetPlayerId)) {
+      next = completePowerDiscard(next, at, `disc-${next.stateRevision + 1}`);
+    } else if (pp.stage === 'SELECT_TARGET') {
+      const actor = next.players.find((p) => p.id === pp.playerId);
+      const hasValidTarget =
+        pp.powerType === 'JACK'
+          ? Boolean(actor?.slots.some((s) => s.card !== null))
+          : next.players.some(
+              (p) => p.id !== pp.playerId && !p.abandoned && p.slots.some((s) => s.card !== null),
+            );
+      if (!hasValidTarget) {
+        next = completePowerDiscard(next, at, `disc-${next.stateRevision + 1}`);
+      }
+    }
   }
 
   const survivors = next.players.filter((p) => !p.abandoned);
@@ -171,7 +238,7 @@ export function abandonPlayers(
       },
     };
   }
-  if (survivors.length === 1 && next.phase !== 'ENDED') {
+  if (survivors.length === 1) {
     const winner = survivors[0]!;
     return {
       ...next,
@@ -186,7 +253,7 @@ export function abandonPlayers(
           {
             playerId: winner.id,
             nickname: winner.nickname,
-            score: 0,
+            score: scoreHand(winner.slots),
             cards: winner.slots.filter((s) => s.card !== null).map((s) => ({
               suit: s.card!.suit,
               rank: s.card!.rank,
@@ -201,7 +268,38 @@ export function abandonPlayers(
     };
   }
 
-  if (next.currentTurnPlayerId && departedSet.has(next.currentTurnPlayerId)) {
+  if (next.phase === 'INITIAL_PEEK' && survivors.every((p) => p.peekDone)) {
+    const firstActive = [...survivors].sort((a, b) => a.joinedOrder - b.joinedOrder)[0]!;
+    const firstBudget = firstActive.connected
+      ? next.config.turnDurationMs
+      : next.config.disconnectedTurnDurationMs;
+    return {
+      ...next,
+      phase: 'PLAYING',
+      activeInspections: [],
+      peekDeadlineMs: null,
+      currentTurnPlayerId: firstActive.id,
+      turnDeadlineMs: at + firstBudget,
+    };
+  }
+
+  if (
+    next.phase === 'FINAL_BURST_WAIT' &&
+    next.finalBurstDeadlineMs === null &&
+    next.pendingTransfer === null
+  ) {
+    return {
+      ...next,
+      phase: 'ENDED',
+      results: computeMatchResults(next.players, next.kabboCallerId),
+    };
+  }
+
+  if (
+    (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
+    next.currentTurnPlayerId &&
+    departedSet.has(next.currentTurnPlayerId)
+  ) {
     next = advanceTurn(next, at);
   }
 
