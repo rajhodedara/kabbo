@@ -45,6 +45,7 @@ export class KabboClientConnection {
     const sock = io({
       auth: {
         roomCode: session.roomCode,
+        playerId: session.playerId,
         sessionToken: session.sessionToken,
       },
     });

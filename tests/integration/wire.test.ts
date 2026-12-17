@@ -37,10 +37,10 @@ describe('wire hidden-information & M2 exit gate', () => {
     ).json();
 
     const sHost = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     const sGuest = ioClient(baseUrl, {
-      auth: { roomCode: guest.roomCode, sessionToken: guest.sessionToken },
+      auth: { roomCode: guest.roomCode, playerId: guest.playerId, sessionToken: guest.sessionToken },
     });
     sockets.push(sHost, sGuest);
 
@@ -54,9 +54,13 @@ describe('wire hidden-information & M2 exit gate', () => {
       new Promise((r) => sGuest.once('bind', r)),
     ]);
 
-    const emit = (s: Socket, seq: number, matchId: number, action: unknown) =>
+    const emit = (s: Socket, seq: number, matchId: number, action: unknown, turnId?: number) =>
       new Promise<ActionAck>((resolve) => {
-        s.emit('action', { requestId: randomUUID(), matchId, actionSeq: seq, action }, resolve);
+        s.emit(
+          'action',
+          { requestId: randomUUID(), matchId, actionSeq: seq, ...(turnId !== undefined ? { turnId } : {}), action },
+          resolve,
+        );
       });
 
     await emit(sHost, 1, 0, { type: 'SET_READY', ready: true });
@@ -105,12 +109,12 @@ describe('wire hidden-information & M2 exit gate', () => {
     expect(() => assertNoForeignFaces(injected, guest.playerId)).toThrow('LEAK_DETECTED');
 
     // M3 wire audit: DRAW -> EXCHANGE_DRAWN -> CALL_KABBO -> END_TURN
-    await emit(sHost, 5, 1, { type: 'DRAW' });
+    await emit(sHost, 5, 1, { type: 'DRAW' }, finalGuestState.turnId);
     const afterDrawGuest = guestStates[guestStates.length - 1]!;
     expect(afterDrawGuest.myPendingDraw).toBeNull();
     expect(afterDrawGuest.results).toBeNull();
 
-    const exAck = await emit(sHost, 6, 1, { type: 'EXCHANGE_DRAWN', slotIndex: 0 });
+    const exAck = await emit(sHost, 6, 1, { type: 'EXCHANGE_DRAWN', slotIndex: 0 }, finalGuestState.turnId);
     expect(exAck.accepted).toBe(true);
     await new Promise((r) => setTimeout(r, 50));
     const afterExchangeGuest = guestStates[guestStates.length - 1]!;

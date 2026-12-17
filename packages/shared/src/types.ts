@@ -81,6 +81,7 @@ export interface PendingPowerState {
 export interface ProjectedGameState {
   roomCode: string;
   matchId: number;
+  turnId: number;
   stateRevision: number;
   phase: GamePhase;
   serverNowMs: number;

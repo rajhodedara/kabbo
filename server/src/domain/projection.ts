@@ -47,6 +47,7 @@ export function projectStateForPlayer(
   return {
     roomCode: state.roomCode,
     matchId: state.matchId,
+    turnId: state.turnId,
     stateRevision: state.stateRevision,
     phase: state.phase,
     serverNowMs: nowMs,

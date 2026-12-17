@@ -25,6 +25,7 @@ export interface ActionEnvelope {
   requestId: string;
   matchId: number;
   actionSeq: number;
+  turnId?: number | undefined;
   action: ClientAction;
   inspectionId?: string;
 }
@@ -34,6 +35,7 @@ export type ReasonCode =
   | 'INVALID_PAYLOAD'
   | 'UNAUTHORIZED'
   | 'STALE_MATCH'
+  | 'STALE_TURN'
   | 'STALE_SEQUENCE'
   | 'DUPLICATE_REQUEST'
   | 'PAYLOAD_MISMATCH'
@@ -76,6 +78,7 @@ export interface ActionAck {
   reason: ReasonCode;
   stateRevision: number;
   penaltyDealt?: boolean;
+  duplicate?: boolean;
 }
 
 export interface PublicEvent {

@@ -63,7 +63,7 @@ describe('RoomController & engine M2 audit cases', () => {
       actionSeq: 1,
       action: { type: 'START_MATCH' },
     });
-    expect(dupRej).toEqual(firstRej);
+    expect(dupRej).toEqual({ ...firstRej, duplicate: true });
 
     // Evict dedup cache by sending LIMITS.dedupCacheSize + 1 requests
     const evictedId = randomUUID();

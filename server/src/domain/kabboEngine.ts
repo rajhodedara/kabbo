@@ -38,6 +38,7 @@ export function createInitialLobbyState(
   return {
     roomCode,
     matchId: 0,
+    turnId: 0,
     stateRevision: 0,
     phase: 'LOBBY',
     config,
@@ -162,6 +163,7 @@ function settleAtInstant(
       ...next,
       stateRevision: next.stateRevision + 1,
       phase: 'PLAYING',
+      turnId: firstActive ? 1 : 0,
       activeInspections: [],
       peekDeadlineMs: null,
       currentTurnPlayerId: firstActive ? firstActive.id : null,
@@ -328,8 +330,10 @@ export function apply(
     }
 
     case 'SET_READY': {
-      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
-      const player = settled.players.find((p) => p.id === command.playerId);
+      if (settled.phase !== 'LOBBY' && settled.phase !== 'ENDED') {
+        return reject(settled, 'INVALID_PHASE');
+      }
+      const player = settled.players.find((p) => p.id === command.playerId && !p.abandoned);
       if (!player) return reject(settled, 'UNAUTHORIZED');
       const nextRev = settled.stateRevision + 1;
       result = {
@@ -355,21 +359,48 @@ export function apply(
     }
 
     case 'START_MATCH': {
-      if (settled.phase !== 'LOBBY') return reject(settled, 'INVALID_PHASE');
-      const caller = settled.players.find((p) => p.id === command.playerId);
-      if (!caller) return reject(settled, 'UNAUTHORIZED');
-      if (!caller.isHost) return reject(settled, 'NOT_HOST');
-      if (settled.players.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
-      if (settled.players.some((p) => !p.connected)) {
-        return reject(settled, 'PLAYERS_DISCONNECTED');
+      if (settled.phase !== 'LOBBY' && settled.phase !== 'ENDED') {
+        return reject(settled, 'INVALID_PHASE');
       }
-      if (settled.players.some((p) => !p.ready)) {
-        return reject(settled, 'PLAYERS_NOT_READY');
+      const caller = settled.players.find((p) => p.id === command.playerId && !p.abandoned);
+      if (!caller) return reject(settled, 'UNAUTHORIZED');
+
+      let participatingPlayers: InternalPlayer[];
+      if (settled.phase === 'LOBBY') {
+        if (!caller.isHost) return reject(settled, 'NOT_HOST');
+        if (settled.players.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
+        if (settled.players.some((p) => !p.connected)) {
+          return reject(settled, 'PLAYERS_DISCONNECTED');
+        }
+        if (settled.players.some((p) => !p.ready)) {
+          return reject(settled, 'PLAYERS_NOT_READY');
+        }
+        participatingPlayers = settled.players;
+      } else {
+        // Rematch from ENDED: only connected, ready, explicitly opted-in seats enter
+        const eligible = settled.players
+          .filter(
+            (p) =>
+              !p.abandoned &&
+              p.connected &&
+              p.ready &&
+              settled.rematchOptIns.includes(p.id),
+          )
+          .sort((a, b) => a.joinedOrder - b.joinedOrder);
+        if (eligible.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
+        const prevHostEligible = eligible.find((p) => p.isHost);
+        const startAuthority = prevHostEligible ?? eligible[0]!;
+        if (caller.id !== startAuthority.id) return reject(settled, 'NOT_HOST');
+        participatingPlayers = eligible.map((p, idx) => ({
+          ...p,
+          joinedOrder: idx,
+          isHost: p.id === startAuthority.id,
+        }));
       }
 
       const shuffled = shuffleDeck(buildCanonicalDeck(), randomInt);
       let cursor = 0;
-      const dealtPlayers = settled.players.map((p) => {
+      const dealtPlayers = participatingPlayers.map((p) => {
         const hand = shuffled.slice(cursor, cursor + 4);
         cursor += 4;
         return {
@@ -378,6 +409,7 @@ export function apply(
           initialPeeksUsed: 0,
           inspectedInitialSlots: [],
           peekDone: false,
+          graceDeadlineMs: null,
         };
       });
       const drawPile = shuffled.slice(cursor);
@@ -388,6 +420,7 @@ export function apply(
         state: {
           ...settled,
           matchId: nextMatchId,
+          turnId: 0,
           stateRevision: nextRev,
           phase: 'INITIAL_PEEK',
           players: dealtPlayers,
@@ -398,7 +431,17 @@ export function apply(
           currentTurnPlayerId: null,
           peekDeadlineMs: at + settled.config.peekDurationMs,
           turnDeadlineMs: null,
+          preDrawLockUntilMs: null,
+          postActionDeadlineMs: null,
+          finalBurstDeadlineMs: null,
+          kabboCallerId: null,
+          finalRoundRemainingIds: [],
+          lastTurnProducedDiscard: false,
+          rematchOptIns: [],
+          opportunity: null,
+          pendingTransfer: null,
           activeInspections: [],
+          results: null,
         },
         accepted: true,
         reason: 'OK',

@@ -59,6 +59,7 @@ export interface InternalPendingPower {
 export interface InternalGameState {
   roomCode: string;
   matchId: number;
+  turnId: number;
   stateRevision: number;
   phase: GamePhase;
   config: GameConfig;

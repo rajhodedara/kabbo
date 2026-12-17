@@ -5,6 +5,7 @@ import {
   type GameConfig,
   type ProjectedGameState,
   type PublicEvent,
+  type ReasonCode,
 } from '@kabbo/shared';
 import { getEarliestDeadline } from './deadlines.js';
 import { apply, createInitialLobbyState } from '../domain/kabboEngine.js';
@@ -19,11 +20,33 @@ export interface RoomControllerDeps {
   randomId: () => string;
   onEmitState: (playerId: string, state: ProjectedGameState, events: PublicEvent[]) => void;
   onKickSocket: (socketId: string, reason: string) => void;
+  onRevokeSeat?: (playerId: string, reason: string) => void;
+  onStateSettled?: (state: InternalGameState) => void;
 }
 
 interface DedupEntry {
   payloadHash: string;
   ack: ActionAck;
+}
+
+const TURN_SCOPED_ACTIONS = new Set([
+  'DRAW',
+  'DISCARD_DRAWN',
+  'EXCHANGE_DRAWN',
+  'USE_POWER',
+  'POWER_INSPECT',
+  'KING_SWAP',
+  'KING_SKIP',
+  'END_TURN',
+  'CALL_KABBO',
+]);
+
+function computePayloadHash(envelope: ActionEnvelope): string {
+  return JSON.stringify({
+    action: envelope.action,
+    actionSeq: envelope.actionSeq,
+    turnId: envelope.turnId ?? null,
+  });
 }
 
 export class RoomController {
@@ -32,14 +55,21 @@ export class RoomController {
   private readonly socketByPlayer = new Map<string, string>();
   private readonly playerBySocket = new Map<string, string>();
   private readonly hasBoundEver = new Set<string>();
+  private readonly reservationDeadlines = new Map<string, number>();
   private readonly highWaterSeq = new Map<string, number>();
   private readonly dedupBySeat = new Map<string, Map<string, DedupEntry>>();
   private readonly dedupOrderBySeat = new Map<string, string[]>();
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private wakeGeneration = 0;
+  private disposed = false;
+  private corrupted = false;
 
   constructor(private readonly deps: RoomControllerDeps) {
     this.state = createInitialLobbyState(deps.roomCode, deps.config);
+  }
+
+  getConfig(): GameConfig {
+    return this.state.config;
   }
 
   getSnapshot(viewerId: string): ProjectedGameState {
@@ -47,7 +77,7 @@ export class RoomController {
   }
 
   getNextActionSeq(playerId: string): number {
-    return (this.highWaterSeq.get(playerId) ?? 0) + 1;
+    return (this.highWaterSeq.get(`${playerId}:${this.state.matchId}`) ?? 0) + 1;
   }
 
   getPhase() {
@@ -58,38 +88,116 @@ export class RoomController {
     return this.state.players.length;
   }
 
-  enqueueInternal(command: Command): Promise<void> {
+  getLivePlayerCount() {
+    return this.state.players.filter((p) => !p.abandoned).length;
+  }
+
+  setReservationDeadline(playerId: string, deadlineMs: number): void {
+    this.reservationDeadlines.set(playerId, deadlineMs);
+  }
+
+  peekDuplicate(socketId: string, envelope: ActionEnvelope): ActionAck | null {
+    if (this.disposed || this.corrupted) return null;
+    const playerId = this.playerBySocket.get(socketId);
+    if (!playerId || this.socketByPlayer.get(playerId) !== socketId) return null;
+    if (envelope.matchId !== this.state.matchId) return null;
+    const seatKey = `${playerId}:${envelope.matchId}`;
+    const cached = this.dedupBySeat.get(seatKey)?.get(envelope.requestId);
+    if (!cached) return null;
+    if (cached.payloadHash !== computePayloadHash(envelope)) {
+      return {
+        requestId: envelope.requestId,
+        matchId: envelope.matchId,
+        accepted: false,
+        reason: 'PAYLOAD_MISMATCH',
+        stateRevision: this.state.stateRevision,
+      };
+    }
+    return { ...cached.ack, duplicate: true };
+  }
+
+  enqueueJoin(
+    playerId: string,
+    nickname: string,
+  ): Promise<{ accepted: boolean; reason: ReasonCode }> {
+    if (this.disposed || this.corrupted) {
+      return Promise.resolve({ accepted: false, reason: 'UNAUTHORIZED' });
+    }
     const stampedAt = this.deps.now();
     const task = this.queue.then(() => {
-      const prevRev = this.state.stateRevision;
-      const prevPhase = this.state.phase;
-      const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
-      this.state = transition.state;
-      this.rescheduleWake();
-      if (transition.accepted) {
-        this.broadcastState(transition.events);
-      } else if (this.state.stateRevision !== prevRev) {
-        const events: PublicEvent[] =
-          this.state.phase !== prevPhase
-            ? [
-                {
-                  matchId: this.state.matchId,
-                  stateRevision: this.state.stateRevision,
-                  type: 'PHASE_CHANGED',
-                  phase: this.state.phase,
-                },
-              ]
-            : [];
-        this.broadcastState(events);
+      if (this.disposed || this.corrupted) {
+        return { accepted: false, reason: 'UNAUTHORIZED' as ReasonCode };
       }
+      const prevState = this.state;
+      const transition = apply(
+        this.state,
+        { type: 'JOIN_LOBBY', playerId, nickname },
+        stampedAt,
+        this.deps.randomInt,
+      );
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
+      return { accepted: transition.accepted, reason: transition.reason };
     });
-    this.queue = task.catch(() => {});
+    this.queue = task.catch((err) => this.handleQueueError(err));
+    return task;
+  }
+
+  enqueueInternal(command: Command): Promise<void> {
+    if (this.disposed || this.corrupted) return Promise.resolve();
+    const stampedAt = this.deps.now();
+    const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) return;
+      const prevState = this.state;
+      const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
+    });
+    this.queue = task.catch((err) => this.handleQueueError(err));
     return task;
   }
 
   bindSocket(playerId: string, socketId: string): Promise<ProjectedGameState> {
+    if (this.disposed || this.corrupted) {
+      this.deps.onKickSocket(socketId, 'ROOM_DISPOSED');
+      return Promise.reject(new Error('ROOM_DISPOSED'));
+    }
     const stampedAt = this.deps.now();
     const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) {
+        this.deps.onKickSocket(socketId, 'ROOM_DISPOSED');
+        throw new Error('ROOM_DISPOSED');
+      }
+
+      if (!this.hasBoundEver.has(playerId) && this.state.phase === 'LOBBY') {
+        const resDeadline = this.reservationDeadlines.get(playerId);
+        if (resDeadline !== undefined && stampedAt >= resDeadline) {
+          const prevState = this.state;
+          const exp = apply(
+            this.state,
+            { type: 'EXPIRE_RESERVATION', playerId },
+            stampedAt,
+            this.deps.randomInt,
+          );
+          this.commitTransition(prevState, exp.state, exp.accepted, exp.events);
+        }
+      }
+
+      // Settle any due deadlines up to stampedAt before verifying live seat
+      const prevBeforeSettle = this.state;
+      const settled = apply(
+        this.state,
+        { type: 'ADVANCE_DEADLINES' },
+        stampedAt,
+        this.deps.randomInt,
+      );
+      this.commitTransition(prevBeforeSettle, settled.state, false, settled.events);
+
+      const live = this.state.players.find((p) => p.id === playerId && !p.abandoned);
+      if (!live) {
+        this.deps.onKickSocket(socketId, 'UNAUTHORIZED');
+        this.deps.onRevokeSeat?.(playerId, 'UNAUTHORIZED');
+        throw new Error('SEAT_REVOKED');
+      }
+
       const oldSocketId = this.socketByPlayer.get(playerId);
       if (oldSocketId && oldSocketId !== socketId) {
         this.playerBySocket.delete(oldSocketId);
@@ -98,25 +206,32 @@ export class RoomController {
       this.socketByPlayer.set(playerId, socketId);
       this.playerBySocket.set(socketId, playerId);
       this.hasBoundEver.add(playerId);
+      this.reservationDeadlines.delete(playerId);
 
+      const prevState = this.state;
       const transition = apply(
         this.state,
         { type: 'SET_CONNECTED', playerId, connected: true },
         stampedAt,
         this.deps.randomInt,
       );
-      this.state = transition.state;
-      this.rescheduleWake();
-      this.broadcastState(transition.events);
+      this.commitTransition(prevState, transition.state, true, transition.events);
       return projectStateForPlayer(this.state, playerId, this.deps.now());
     });
-    this.queue = task.catch(() => {});
+    this.queue = task.catch((err) => {
+      if (err instanceof Error && (err.message === 'SEAT_REVOKED' || err.message === 'ROOM_DISPOSED')) {
+        return;
+      }
+      this.handleQueueError(err);
+    });
     return task;
   }
 
   unbindSocket(socketId: string): Promise<void> {
+    if (this.disposed || this.corrupted) return Promise.resolve();
     const stampedAt = this.deps.now();
     const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) return;
       const playerId = this.playerBySocket.get(socketId);
       if (!playerId) return;
       if (this.socketByPlayer.get(playerId) !== socketId) return;
@@ -124,23 +239,41 @@ export class RoomController {
       this.playerBySocket.delete(socketId);
       this.socketByPlayer.delete(playerId);
 
+      const prevState = this.state;
       const transition = apply(
         this.state,
         { type: 'SET_CONNECTED', playerId, connected: false },
         stampedAt,
         this.deps.randomInt,
       );
-      this.state = transition.state;
-      this.rescheduleWake();
-      this.broadcastState(transition.events);
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
     });
-    this.queue = task.catch(() => {});
+    this.queue = task.catch((err) => this.handleQueueError(err));
     return task;
   }
 
   enqueueAction(socketId: string, envelope: ActionEnvelope): Promise<ActionAck> {
+    if (this.disposed || this.corrupted) {
+      return Promise.resolve({
+        requestId: envelope.requestId,
+        matchId: envelope.matchId,
+        accepted: false,
+        reason: 'UNAUTHORIZED',
+        stateRevision: this.state.stateRevision,
+      });
+    }
     const stampedAt = this.deps.now();
     const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) {
+        return {
+          requestId: envelope.requestId,
+          matchId: envelope.matchId,
+          accepted: false,
+          reason: 'UNAUTHORIZED',
+          stateRevision: this.state.stateRevision,
+        } satisfies ActionAck;
+      }
+
       const playerId = this.playerBySocket.get(socketId);
       if (!playerId || this.socketByPlayer.get(playerId) !== socketId) {
         return {
@@ -152,18 +285,8 @@ export class RoomController {
         } satisfies ActionAck;
       }
 
-      if (envelope.matchId !== this.state.matchId) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'STALE_MATCH',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
-
       const seatKey = `${playerId}:${envelope.matchId}`;
-      const payloadHash = JSON.stringify(envelope.action);
+      const payloadHash = computePayloadHash(envelope);
       let cache = this.dedupBySeat.get(seatKey);
       let order = this.dedupOrderBySeat.get(seatKey);
       if (!cache) {
@@ -184,10 +307,21 @@ export class RoomController {
             stateRevision: this.state.stateRevision,
           } satisfies ActionAck;
         }
-        return cached.ack;
+        return { ...cached.ack, duplicate: true };
       }
 
-      const prevSeq = this.highWaterSeq.get(playerId) ?? 0;
+      if (envelope.matchId !== this.state.matchId) {
+        return {
+          requestId: envelope.requestId,
+          matchId: envelope.matchId,
+          accepted: false,
+          reason: 'STALE_MATCH',
+          stateRevision: this.state.stateRevision,
+        } satisfies ActionAck;
+      }
+
+      const seqKey = `${playerId}:${envelope.matchId}`;
+      const prevSeq = this.highWaterSeq.get(seqKey) ?? 0;
       if (envelope.actionSeq <= prevSeq) {
         return {
           requestId: envelope.requestId,
@@ -197,14 +331,42 @@ export class RoomController {
           stateRevision: this.state.stateRevision,
         } satisfies ActionAck;
       }
-      this.highWaterSeq.set(playerId, envelope.actionSeq);
+      this.highWaterSeq.set(seqKey, envelope.actionSeq);
 
-      const prevRev = this.state.stateRevision;
-      const prevPhase = this.state.phase;
+      // Settle due deadlines first so turnId and phase are current at stampedAt
+      const prevBeforeSettle = this.state;
+      const settledTransition = apply(
+        this.state,
+        { type: 'ADVANCE_DEADLINES' },
+        stampedAt,
+        this.deps.randomInt,
+      );
+      this.commitTransition(prevBeforeSettle, settledTransition.state, false, settledTransition.events);
+
+      if (TURN_SCOPED_ACTIONS.has(envelope.action.type)) {
+        if (envelope.turnId === undefined || envelope.turnId !== this.state.turnId) {
+          const reason: ReasonCode = envelope.turnId === undefined ? 'INVALID_PAYLOAD' : 'STALE_TURN';
+          const ack: ActionAck = {
+            requestId: envelope.requestId,
+            matchId: this.state.matchId,
+            accepted: false,
+            reason,
+            stateRevision: this.state.stateRevision,
+          };
+          cache.set(envelope.requestId, { payloadHash, ack });
+          order!.push(envelope.requestId);
+          if (order!.length > LIMITS.dedupCacheSize) {
+            const evicted = order!.shift()!;
+            cache.delete(evicted);
+          }
+          return ack;
+        }
+      }
+
+      const prevState = this.state;
       const cmd = this.toCommand(playerId, envelope);
       const transition = apply(this.state, cmd, stampedAt, this.deps.randomInt);
-      this.state = transition.state;
-      this.rescheduleWake();
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
 
       const ack: ActionAck = {
         requestId: envelope.requestId,
@@ -224,53 +386,119 @@ export class RoomController {
         cache.delete(evicted);
       }
 
-      if (transition.accepted) {
-        this.broadcastState(transition.events);
-      } else if (this.state.stateRevision !== prevRev) {
-        const events: PublicEvent[] =
-          this.state.phase !== prevPhase
-            ? [
-                {
-                  matchId: this.state.matchId,
-                  stateRevision: this.state.stateRevision,
-                  type: 'PHASE_CHANGED',
-                  phase: this.state.phase,
-                },
-              ]
-            : [];
-        this.broadcastState(events);
-      }
-
       return ack;
     });
-    this.queue = task.catch(() => {});
+    this.queue = task.catch((err) => this.handleQueueError(err));
     return task;
   }
 
   expireReservation(playerId: string): Promise<void> {
+    if (this.disposed || this.corrupted) return Promise.resolve();
     const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) return;
       if (this.hasBoundEver.has(playerId) || this.state.phase !== 'LOBBY') return;
+      const prevState = this.state;
       const transition = apply(
         this.state,
         { type: 'EXPIRE_RESERVATION', playerId },
         this.deps.now(),
         this.deps.randomInt,
       );
-      this.state = transition.state;
-      if (transition.accepted) {
-        this.broadcastState(transition.events);
-      }
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
     });
-    this.queue = task.catch(() => {});
+    this.queue = task.catch((err) => this.handleQueueError(err));
     return task;
   }
 
   dispose(): void {
+    this.disposed = true;
     this.wakeGeneration++;
     if (this.wakeTimer) {
       clearTimeout(this.wakeTimer);
       this.wakeTimer = null;
     }
+  }
+
+  private commitTransition(
+    prevState: InternalGameState,
+    nextState: InternalGameState,
+    accepted: boolean,
+    events: PublicEvent[],
+  ): void {
+    this.state = nextState;
+
+    // Revoke any seats removed or abandoned during this transition
+    const liveAfter = new Set(
+      nextState.players.filter((p) => !p.abandoned).map((p) => p.id),
+    );
+    for (const prevPlayer of prevState.players) {
+      if (!prevPlayer.abandoned && !liveAfter.has(prevPlayer.id)) {
+        const reason =
+          nextState.matchId !== prevState.matchId ? 'EXCLUDED_FROM_REMATCH' : 'SEAT_REVOKED';
+        const sockId = this.socketByPlayer.get(prevPlayer.id);
+        if (sockId) {
+          this.socketByPlayer.delete(prevPlayer.id);
+          this.playerBySocket.delete(sockId);
+          this.deps.onKickSocket(sockId, reason);
+        }
+        this.reservationDeadlines.delete(prevPlayer.id);
+        this.deps.onRevokeSeat?.(prevPlayer.id, reason);
+      }
+    }
+
+    // Retire old epoch dedup & high-water marks when matchId advances
+    if (nextState.matchId !== prevState.matchId) {
+      const oldSuffix = `:${prevState.matchId}`;
+      for (const k of this.dedupBySeat.keys()) {
+        if (k.endsWith(oldSuffix)) this.dedupBySeat.delete(k);
+      }
+      for (const k of this.dedupOrderBySeat.keys()) {
+        if (k.endsWith(oldSuffix)) this.dedupOrderBySeat.delete(k);
+      }
+      for (const k of this.highWaterSeq.keys()) {
+        if (k.endsWith(oldSuffix)) this.highWaterSeq.delete(k);
+      }
+    }
+
+    this.rescheduleWake();
+    this.deps.onStateSettled?.(nextState);
+
+    if (accepted) {
+      this.broadcastState(events);
+    } else if (nextState.stateRevision !== prevState.stateRevision) {
+      const settledEvents: PublicEvent[] =
+        nextState.phase !== prevState.phase
+          ? [
+              {
+                matchId: nextState.matchId,
+                stateRevision: nextState.stateRevision,
+                type: 'PHASE_CHANGED',
+                phase: nextState.phase,
+              },
+            ]
+          : [];
+      this.broadcastState(settledEvents);
+    }
+  }
+
+  private handleQueueError(err: unknown): never {
+    this.corrupted = true;
+    this.dispose();
+    for (const [playerId, sockId] of this.socketByPlayer.entries()) {
+      this.deps.onKickSocket(sockId, 'INTERNAL_ERROR');
+      this.deps.onRevokeSeat?.(playerId, 'INTERNAL_ERROR');
+    }
+    this.socketByPlayer.clear();
+    this.playerBySocket.clear();
+    // Safe log without card identities or tokens
+    console.error(
+      JSON.stringify({
+        event: 'room_corrupted',
+        ts: this.deps.now(),
+        code: err instanceof Error ? 'ENGINE_INVARIANT_OR_TRANSITION_ERROR' : 'UNKNOWN_ERROR',
+      }),
+    );
+    throw new Error('ROOM_CORRUPTED');
   }
 
   private toCommand(playerId: string, envelope: ActionEnvelope): Command {
@@ -344,6 +572,7 @@ export class RoomController {
   }
 
   private broadcastState(events: PublicEvent[]): void {
+    if (this.disposed || this.corrupted) return;
     const nowMs = this.deps.now();
     for (const playerId of this.socketByPlayer.keys()) {
       const view = projectStateForPlayer(this.state, playerId, nowMs);
@@ -357,13 +586,14 @@ export class RoomController {
       clearTimeout(this.wakeTimer);
       this.wakeTimer = null;
     }
+    if (this.disposed || this.corrupted) return;
     const earliest = getEarliestDeadline(this.state);
     if (earliest === null) return;
 
     const delayMs = Math.max(0, earliest - this.deps.now());
     const gen = this.wakeGeneration;
     this.wakeTimer = setTimeout(() => {
-      if (gen !== this.wakeGeneration) return;
+      if (this.disposed || this.corrupted || gen !== this.wakeGeneration) return;
       void this.enqueueInternal({ type: 'ADVANCE_DEADLINES' });
     }, delayMs);
   }

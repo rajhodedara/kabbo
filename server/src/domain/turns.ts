@@ -61,9 +61,10 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
       ? state.config.turnDurationMs
       : state.config.disconnectedTurnDurationMs;
     return {
-    ...state,
-    stateRevision: state.stateRevision + 1,
-    finalRoundRemainingIds: remaining,
+      ...state,
+      stateRevision: state.stateRevision + 1,
+      turnId: state.turnId + 1,
+      finalRoundRemainingIds: remaining,
     currentTurnPlayerId: nextId,
     turnDeadlineMs: at + budget,
     postActionDeadlineMs: null,
@@ -86,6 +87,7 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
   return {
     ...state,
     stateRevision: state.stateRevision + 1,
+    turnId: state.turnId + 1,
     currentTurnPlayerId: nextId,
     turnDeadlineMs: at + budget,
     postActionDeadlineMs: null,

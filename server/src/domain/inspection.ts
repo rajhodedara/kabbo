@@ -105,6 +105,7 @@ export function handlePeekDone(
       ...state,
       stateRevision: nextRev,
       phase: 'PLAYING',
+      turnId: firstActive ? 1 : 0,
       players: nextPlayers,
       activeInspections: [],
       peekDeadlineMs: null,

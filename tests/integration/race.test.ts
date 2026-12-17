@@ -37,10 +37,10 @@ describe('M4 burst race integration', () => {
     ).json();
 
     const sHost = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     const sGuest = ioClient(baseUrl, {
-      auth: { roomCode: guest.roomCode, sessionToken: guest.sessionToken },
+      auth: { roomCode: guest.roomCode, playerId: guest.playerId, sessionToken: guest.sessionToken },
     });
     sockets.push(sHost, sGuest);
 
@@ -54,9 +54,13 @@ describe('M4 burst race integration', () => {
       new Promise((r) => sGuest.once('bind', r)),
     ]);
 
-    const emit = (s: Socket, seq: number, matchId: number, action: unknown) =>
+    const emit = (s: Socket, seq: number, matchId: number, action: unknown, turnId?: number) =>
       new Promise<ActionAck>((resolve) => {
-        s.emit('action', { requestId: randomUUID(), matchId, actionSeq: seq, action }, resolve);
+        s.emit(
+          'action',
+          { requestId: randomUUID(), matchId, actionSeq: seq, ...(turnId !== undefined ? { turnId } : {}), action },
+          resolve,
+        );
       });
 
     await emit(sHost, 1, 0, { type: 'SET_READY', ready: true });
@@ -64,8 +68,10 @@ describe('M4 burst race integration', () => {
     await emit(sHost, 2, 0, { type: 'START_MATCH' });
     await emit(sHost, 3, 1, { type: 'PEEK_DONE' });
     await emit(sGuest, 2, 1, { type: 'PEEK_DONE' });
-    await emit(sHost, 4, 1, { type: 'DRAW' });
-    await emit(sHost, 5, 1, { type: 'DISCARD_DRAWN' });
+    await new Promise((r) => setTimeout(r, 30));
+    const turn1 = latestHost!.turnId;
+    await emit(sHost, 4, 1, { type: 'DRAW' }, turn1);
+    await emit(sHost, 5, 1, { type: 'DISCARD_DRAWN' }, turn1);
 
     await new Promise((r) => setTimeout(r, 50));
     const discardId = latestHost!.opportunity!.discardId;
@@ -139,7 +145,7 @@ describe('M4 burst race integration', () => {
         resolve,
       );
     });
-    expect(d2).toEqual(d1);
+    expect(d2).toEqual({ ...d1, duplicate: true });
     expect(dupId).toBeTruthy();
     expect(first.accepted).toBe(true);
   });
@@ -164,10 +170,10 @@ describe('M4 burst race integration', () => {
       ).json();
 
       const sHost = ioClient(baseUrl, {
-        auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+        auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
       });
       const sGuest = ioClient(baseUrl, {
-        auth: { roomCode: guest.roomCode, sessionToken: guest.sessionToken },
+        auth: { roomCode: guest.roomCode, playerId: guest.playerId, sessionToken: guest.sessionToken },
       });
       sockets.push(sHost, sGuest);
 
@@ -180,9 +186,13 @@ describe('M4 burst race integration', () => {
         new Promise((r) => sGuest.once('bind', r)),
       ]);
 
-      const emit = (s: Socket, seq: number, matchId: number, action: unknown) =>
+      const emit = (s: Socket, seq: number, matchId: number, action: unknown, turnId?: number) =>
         new Promise<ActionAck>((resolve) => {
-          s.emit('action', { requestId: randomUUID(), matchId, actionSeq: seq, action }, resolve);
+          s.emit(
+            'action',
+            { requestId: randomUUID(), matchId, actionSeq: seq, ...(turnId !== undefined ? { turnId } : {}), action },
+            resolve,
+          );
         });
 
       await emit(sHost, 1, 0, { type: 'SET_READY', ready: true });
@@ -190,16 +200,19 @@ describe('M4 burst race integration', () => {
       await emit(sHost, 2, 0, { type: 'START_MATCH' });
       await emit(sHost, 3, 1, { type: 'PEEK_DONE' });
       await emit(sGuest, 2, 1, { type: 'PEEK_DONE' });
-      await emit(sHost, 4, 1, { type: 'DRAW' });
-      await emit(sHost, 5, 1, { type: 'DISCARD_DRAWN' });
-      await emit(sHost, 6, 1, { type: 'END_TURN' });
+      await new Promise((r) => setTimeout(r, 30));
+      const turn1 = latestGuest!.turnId;
+      await emit(sHost, 4, 1, { type: 'DRAW' }, turn1);
+      await emit(sHost, 5, 1, { type: 'DISCARD_DRAWN' }, turn1);
+      await emit(sHost, 6, 1, { type: 'END_TURN' }, turn1);
 
       // Wait for 1.5s pre-draw lock to expire
       await new Promise((r) => setTimeout(r, 1550));
       const discardId = latestGuest!.opportunity!.discardId;
+      const turn2 = latestGuest!.turnId;
 
       if (order === 'draw-first') {
-        const drawAck = await emit(sGuest, 3, 1, { type: 'DRAW' });
+        const drawAck = await emit(sGuest, 3, 1, { type: 'DRAW' }, turn2);
         expect(drawAck.accepted).toBe(true);
         const burstAck = await emit(sHost, 7, 1, {
           type: 'BURST_ATTEMPT',
@@ -217,7 +230,7 @@ describe('M4 burst race integration', () => {
           slotIndex: 0,
         });
         expect(burstAck.accepted).toBe(true);
-        const kabboAck = await emit(sGuest, 3, 1, { type: 'CALL_KABBO' });
+        const kabboAck = await emit(sGuest, 3, 1, { type: 'CALL_KABBO' }, turn2);
         expect(kabboAck.accepted).toBe(true);
       }
 

@@ -13,9 +13,12 @@ export interface RoomEntry {
   controller: RoomController;
   tokens: Map<string, string>; // token -> playerId
   reservationTimers: Map<string, ReturnType<typeof setTimeout>>;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEFAULT_IDLE_TTL_MS = 15 * 60_000;
+const DEFAULT_ENDED_TTL_MS = 5 * 60_000;
 
 export class RoomManager {
   private readonly rooms = new Map<string, RoomEntry>();
@@ -23,6 +26,8 @@ export class RoomManager {
   constructor(
     private readonly hooks: {
       now?: () => number;
+      idleTtlMs?: number;
+      endedTtlMs?: number;
       onEmitState: (
         roomCode: string,
         playerId: string,
@@ -30,6 +35,8 @@ export class RoomManager {
         events: PublicEvent[],
       ) => void;
       onKickSocket: (socketId: string, reason: string) => void;
+      onRevokeSeat?: (roomCode: string, playerId: string, reason: string) => void;
+      onRoomDisposed?: (roomCode: string) => void;
     },
   ) {}
 
@@ -40,24 +47,46 @@ export class RoomManager {
     const roomCode = this.generateUniqueCode();
     const playerId = randomUUID();
     const token = randomBytes(32).toString('hex');
+    const nowFn = this.hooks.now ?? (() => Date.now());
+
+    const entry: RoomEntry = {
+      roomCode,
+      controller: null as unknown as RoomController,
+      tokens: new Map([[token, playerId]]),
+      reservationTimers: new Map(),
+      idleTimer: null,
+    };
 
     const controller = new RoomController({
       roomCode,
       ...(config !== undefined ? { config } : {}),
-      now: this.hooks.now ?? (() => Date.now()),
+      now: nowFn,
       randomInt: (upper) => randomInt(upper),
       randomId: () => randomUUID(),
       onEmitState: (pid, state, events) =>
         this.hooks.onEmitState(roomCode, pid, state, events),
       onKickSocket: this.hooks.onKickSocket,
+      onRevokeSeat: (pid, reason) => {
+        this.revokeTokensForPlayer(entry, pid);
+        const timer = entry.reservationTimers.get(pid);
+        if (timer) {
+          clearTimeout(timer);
+          entry.reservationTimers.delete(pid);
+        }
+        this.hooks.onRevokeSeat?.(roomCode, pid, reason);
+      },
+      onStateSettled: (state) => {
+        if (this.rooms.get(roomCode) !== entry) return;
+        const liveCount = state.players.filter((p) => !p.abandoned).length;
+        if (liveCount === 0) {
+          this.disposeRoom(roomCode);
+          return;
+        }
+        this.resetIdleTimer(entry, state.phase === 'ENDED');
+      },
     });
 
-    const entry: RoomEntry = {
-      roomCode,
-      controller,
-      tokens: new Map([[token, playerId]]),
-      reservationTimers: new Map(),
-    };
+    entry.controller = controller;
     this.rooms.set(roomCode, entry);
 
     await controller.enqueueInternal({
@@ -65,7 +94,9 @@ export class RoomManager {
       playerId,
       nickname,
     });
-    this.scheduleReservationExpiry(entry, playerId, token, config?.seatReservationDurationMs ?? 30000);
+    const resMs = controller.getConfig().seatReservationDurationMs;
+    controller.setReservationDeadline(playerId, nowFn() + resMs);
+    this.scheduleReservationExpiry(entry, playerId, token, resMs);
 
     return { roomCode, playerId, token };
   }
@@ -78,23 +109,21 @@ export class RoomManager {
     if (!entry) {
       return { ok: false, status: 404, error: 'ROOM_NOT_FOUND' };
     }
-    if (entry.controller.getPhase() !== 'LOBBY') {
-      return { ok: false, status: 409, error: 'MATCH_ALREADY_STARTED' };
-    }
-    if (entry.controller.getPlayerCount() >= 6) {
-      return { ok: false, status: 409, error: 'ROOM_FULL' };
-    }
 
     const playerId = randomUUID();
+    const joinRes = await entry.controller.enqueueJoin(playerId, nickname);
+    if (!joinRes.accepted) {
+      const error =
+        joinRes.reason === 'INVALID_PHASE' ? 'MATCH_ALREADY_STARTED' : 'ROOM_FULL';
+      return { ok: false, status: 409, error };
+    }
+
     const token = randomBytes(32).toString('hex');
     entry.tokens.set(token, playerId);
-
-    await entry.controller.enqueueInternal({
-      type: 'JOIN_LOBBY',
-      playerId,
-      nickname,
-    });
-    this.scheduleReservationExpiry(entry, playerId, token, 30000);
+    const resMs = entry.controller.getConfig().seatReservationDurationMs;
+    const nowFn = this.hooks.now ?? (() => Date.now());
+    entry.controller.setReservationDeadline(playerId, nowFn() + resMs);
+    this.scheduleReservationExpiry(entry, playerId, token, resMs);
 
     return { ok: true, session: { roomCode: entry.roomCode, playerId, token } };
   }
@@ -107,13 +136,50 @@ export class RoomManager {
     return { entry, playerId };
   }
 
-  disposeAll(): void {
-    for (const entry of this.rooms.values()) {
-      for (const t of entry.reservationTimers.values()) clearTimeout(t);
-      entry.reservationTimers.clear();
-      entry.controller.dispose();
+  disposeRoom(roomCode: string): void {
+    const code = roomCode.toUpperCase();
+    const entry = this.rooms.get(code);
+    if (!entry) return;
+    this.rooms.delete(code);
+    if (entry.idleTimer) {
+      clearTimeout(entry.idleTimer);
+      entry.idleTimer = null;
     }
-    this.rooms.clear();
+    for (const t of entry.reservationTimers.values()) clearTimeout(t);
+    entry.reservationTimers.clear();
+    for (const pid of new Set(entry.tokens.values())) {
+      this.hooks.onRevokeSeat?.(code, pid, 'ROOM_DISPOSED');
+    }
+    entry.tokens.clear();
+    entry.controller.dispose();
+    this.hooks.onRoomDisposed?.(code);
+  }
+
+  disposeAll(): void {
+    for (const code of [...this.rooms.keys()]) {
+      this.disposeRoom(code);
+    }
+  }
+
+  private revokeTokensForPlayer(entry: RoomEntry, playerId: string): void {
+    for (const [tok, pid] of entry.tokens.entries()) {
+      if (pid === playerId) {
+        entry.tokens.delete(tok);
+      }
+    }
+  }
+
+  private resetIdleTimer(entry: RoomEntry, isEnded: boolean): void {
+    if (entry.idleTimer) {
+      clearTimeout(entry.idleTimer);
+      entry.idleTimer = null;
+    }
+    const ttl = isEnded
+      ? (this.hooks.endedTtlMs ?? DEFAULT_ENDED_TTL_MS)
+      : (this.hooks.idleTtlMs ?? DEFAULT_IDLE_TTL_MS);
+    entry.idleTimer = setTimeout(() => {
+      this.disposeRoom(entry.roomCode);
+    }, ttl);
   }
 
   private scheduleReservationExpiry(
@@ -125,6 +191,7 @@ export class RoomManager {
     const timer = setTimeout(() => {
       entry.reservationTimers.delete(playerId);
       void entry.controller.expireReservation(playerId).then(() => {
+        if (this.rooms.get(entry.roomCode) !== entry) return;
         if (entry.controller.getSnapshot(playerId).players.every((p) => p.id !== playerId)) {
           entry.tokens.delete(token);
         }

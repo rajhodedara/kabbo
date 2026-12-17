@@ -60,7 +60,7 @@ export function handleSetConnected(
           connected,
           ...(needsHostElection ? { isHost: true } : {}),
           graceDeadlineMs:
-            !connected && state.phase !== 'LOBBY' && state.phase !== 'ENDED' && !p.abandoned
+            !connected && state.phase !== 'ENDED' && !p.abandoned
               ? at + state.config.reconnectGraceDurationMs
               : null,
         }
@@ -198,7 +198,21 @@ export function abandonPlayers(
     rematchOptIns: next.rematchOptIns.filter((id) => !departedSet.has(id)),
   };
 
-  if (next.phase === 'LOBBY' || next.phase === 'ENDED') {
+  if (next.phase === 'LOBBY') {
+    const remaining = next.players
+      .filter((p) => !departedSet.has(p.id))
+      .map((p, idx) => ({ ...p, joinedOrder: idx }));
+    const hasLobbyHost = remaining.some((p) => p.isHost);
+    const nextLobbyPlayers =
+      !hasLobbyHost && remaining.length > 0
+        ? remaining.map((p, idx) => (idx === 0 ? { ...p, isHost: true } : p))
+        : remaining;
+    return {
+      ...next,
+      players: nextLobbyPlayers,
+    };
+  }
+  if (next.phase === 'ENDED') {
     return next;
   }
 
@@ -276,6 +290,7 @@ export function abandonPlayers(
     return {
       ...next,
       phase: 'PLAYING',
+      turnId: 1,
       activeInspections: [],
       peekDeadlineMs: null,
       currentTurnPlayerId: firstActive.id,

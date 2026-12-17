@@ -73,7 +73,16 @@ export const actionEnvelopeSchema = z
     requestId: z.string().uuid(),
     matchId: z.number().int().min(0),
     actionSeq: z.number().int().min(1),
+    turnId: z.number().int().min(0).optional(),
     action: clientActionSchema,
+  })
+  .strict();
+
+export const socketAuthSchema = z
+  .object({
+    roomCode: z.string().regex(/^[A-Za-z0-9]{6}$/),
+    playerId: z.string().uuid(),
+    sessionToken: z.string().min(1).max(128),
   })
   .strict();
 
@@ -96,5 +105,9 @@ export class SlidingWindowLimiter {
     recent.push(nowMs);
     this.hits.set(key, recent);
     return true;
+  }
+
+  delete(key: string): void {
+    this.hits.delete(key);
   }
 }

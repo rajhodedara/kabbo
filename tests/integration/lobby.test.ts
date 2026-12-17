@@ -85,10 +85,10 @@ describe('lobby & initial peek integration', () => {
     ).json();
 
     const sHost = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     const sGuest = ioClient(baseUrl, {
-      auth: { roomCode: guest.roomCode, sessionToken: guest.sessionToken },
+      auth: { roomCode: guest.roomCode, playerId: guest.playerId, sessionToken: guest.sessionToken },
     });
     sockets.push(sHost, sGuest);
 
@@ -124,7 +124,7 @@ describe('lobby & initial peek integration', () => {
       actionSeq: 2,
       action: { type: 'SET_READY', ready: true },
     });
-    expect(r1Retry).toEqual(r1);
+    expect(r1Retry).toEqual({ ...r1, duplicate: true });
 
     // Same requestId with changed payload -> PAYLOAD_MISMATCH
     const r1Mismatch = await emitAction(sHost, {
@@ -210,10 +210,10 @@ describe('lobby & initial peek integration', () => {
     ).json();
 
     const sHost = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     const sGuest = ioClient(baseUrl, {
-      auth: { roomCode: guest.roomCode, sessionToken: guest.sessionToken },
+      auth: { roomCode: guest.roomCode, playerId: guest.playerId, sessionToken: guest.sessionToken },
     });
     sockets.push(sHost, sGuest);
 
@@ -303,7 +303,7 @@ describe('lobby & initial peek integration', () => {
       // Action rate limit: >20 actions/sec/seat -> RATE_LIMITED
       const session = await rm.createRoom('Tester');
       const sock = ioClient(baseUrl, {
-        auth: { roomCode: session.roomCode, sessionToken: session.token },
+        auth: { roomCode: session.roomCode, playerId: session.playerId, sessionToken: session.token },
         extraHeaders: { Origin: 'http://allowed.local' },
       });
       sockets.push(sock);

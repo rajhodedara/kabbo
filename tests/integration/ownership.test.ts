@@ -30,7 +30,7 @@ describe('M6 ownership & reconnect integration', () => {
     ).json();
 
     const s1 = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     sockets.push(s1);
     await new Promise((r) => s1.once('bind', r));
@@ -41,7 +41,7 @@ describe('M6 ownership & reconnect integration', () => {
     });
 
     const s2 = ioClient(baseUrl, {
-      auth: { roomCode: host.roomCode, sessionToken: host.sessionToken },
+      auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     sockets.push(s2);
     const bind2 = await new Promise<{ state: ProjectedGameState }>((resolve) =>

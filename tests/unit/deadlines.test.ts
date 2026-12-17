@@ -8,6 +8,7 @@ describe('deadlines', () => {
     const state: InternalGameState = {
       roomCode: 'ABCDEF',
       matchId: 1,
+      turnId: 0,
       stateRevision: 1,
       phase: 'INITIAL_PEEK',
       config: DEFAULT_GAME_CONFIG,
