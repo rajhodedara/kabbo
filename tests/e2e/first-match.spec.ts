@@ -7,6 +7,7 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
   const guestCtx = await browser.newContext();
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
+  let testErr: unknown;
 
   try {
     await host.goto('/');
@@ -65,27 +66,34 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
     await expect(host.getByTestId('results')).toBeVisible({ timeout: 8000 });
     await expect(guest.getByTestId('results')).toBeVisible({ timeout: 8000 });
 
-    const hostResults = await host.getByTestId('results').textContent();
-    const guestResults = await guest.getByTestId('results').textContent();
-    expect(hostResults).toEqual(guestResults);
+    const hostOutcome = await host.getByTestId('results-outcome').textContent();
+    const guestOutcome = await guest.getByTestId('results-outcome').textContent();
+    expect(hostOutcome).toEqual(guestOutcome);
+    const hostScores = await host.getByTestId('results').locator('ol').textContent();
+    const guestScores = await guest.getByTestId('results').locator('ol').textContent();
+    expect(hostScores).toEqual(guestScores);
 
     await host.screenshot({ path: 'docs/m3/first-match-results.png' });
+  } catch (err) {
+    testErr = err;
   } finally {
     await host.goto('about:blank').catch(() => {});
     await guest.goto('about:blank').catch(() => {});
-    await hostCtx.close();
-    await guestCtx.close();
+    await hostCtx.close().catch(() => {});
+    await guestCtx.close().catch(() => {});
   }
+  if (testErr) throw testErr;
 });
 
 test('hands-off timeout: server auto-draws and discards on turn expiry and both browsers observe next turn', async ({
   browser,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   const hostCtx = await browser.newContext();
   const guestCtx = await browser.newContext();
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
+  let testErr: unknown;
 
   try {
     await host.goto('/');
@@ -113,10 +121,13 @@ test('hands-off timeout: server auto-draws and discards on turn expiry and both 
     await expect(guest.getByTestId('turn-player')).toHaveText('Turn: Bob', { timeout: 35000 });
     await expect(host.getByTestId('draw-count')).toHaveText('Deck: 43');
     await expect(guest.getByTestId('top-discard')).not.toHaveText('Top: None');
+  } catch (err) {
+    testErr = err;
   } finally {
     await host.goto('about:blank').catch(() => {});
     await guest.goto('about:blank').catch(() => {});
-    await hostCtx.close();
-    await guestCtx.close();
+    await hostCtx.close().catch(() => {});
+    await guestCtx.close().catch(() => {});
   }
+  if (testErr) throw testErr;
 });

@@ -77,7 +77,13 @@ export function projectStateForPlayer(
     finalBurstDeadlineMs: state.finalBurstDeadlineMs,
     kabboCallerId: state.kabboCallerId,
     rematchOptIns: state.rematchOptIns,
-    opportunity: state.opportunity,
+    opportunity: state.opportunity
+      ? {
+          discardId: state.opportunity.discardId,
+          status: state.opportunity.status,
+          card: { suit: state.opportunity.card.suit, rank: state.opportunity.card.rank },
+        }
+      : null,
     pendingTransfer: state.pendingTransfer
       ? {
           transferId: state.pendingTransfer.transferId,
@@ -88,6 +94,21 @@ export function projectStateForPlayer(
         }
       : null,
     activeInspections,
-    results: state.phase === 'ENDED' ? state.results : null,
+    results:
+      state.phase === 'ENDED' && state.results
+        ? {
+            winners: [...state.results.winners],
+            callerId: state.results.callerId,
+            ...(state.results.outcome !== undefined ? { outcome: state.results.outcome } : {}),
+            players: state.results.players.map((p) => ({
+              playerId: p.playerId,
+              nickname: p.nickname,
+              score: p.score,
+              cards: p.cards.map((c) => ({ suit: c.suit, rank: c.rank })),
+              isWinner: p.isWinner,
+              isCaller: p.isCaller,
+            })),
+          }
+        : null,
   };
 }

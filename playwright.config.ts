@@ -4,12 +4,12 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: 0,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
     hasTouch: true,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
   projects: [
     {
@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npm --workspace=server run dev',
+      command: 'npx tsx tests/e2e/test-server.ts',
       url: 'http://127.0.0.1:3001/health',
       reuseExistingServer: !process.env.CI,
       timeout: 60000,

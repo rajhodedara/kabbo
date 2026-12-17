@@ -157,4 +157,60 @@ describe('mandatory transfers', () => {
     expect(autoRes.players[0]!.slots[0]!.card).toBeNull();
     expect(autoRes.players[1]!.slots[0]!.card).not.toBeNull();
   });
+
+  it('expires final burst window immediately while holding settlement until pending transfer completes', () => {
+    let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+    for (const id of ['p1', 'p2']) {
+      s = apply(s, { type: 'JOIN_LOBBY', playerId: id, nickname: id }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_CONNECTED', playerId: id, connected: true }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_READY', playerId: id, ready: true }, 0, () => 0).state;
+    }
+    s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p2' }, 0, () => 0).state;
+    s = apply(s, { type: 'DRAW', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'CALL_KABBO', playerId: 'p1' }, 100, () => 0).state;
+    s = apply(s, { type: 'END_TURN', playerId: 'p1' }, 200, () => 0).state;
+    s = apply(s, { type: 'DRAW', playerId: 'p2' }, 2000, () => 0).state;
+    s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p2' }, 2100, () => 0).state;
+    s = apply(s, { type: 'END_TURN', playerId: 'p2' }, 2200, () => 0).state;
+    expect(s.phase).toBe('FINAL_BURST_WAIT');
+
+    const opp = s.opportunity!;
+    const matchIdx = s.drawPile.findIndex((c) => c.rank === opp.card.rank);
+    const matchCard = s.drawPile[matchIdx]!;
+    const p2Old = s.players[1]!.slots[0]!.card!;
+    s = {
+      ...s,
+      drawPile: s.drawPile.map((c, i) => (i === matchIdx ? p2Old : c)),
+      players: s.players.map((p, pi) =>
+        pi === 1
+          ? { ...p, slots: p.slots.map((sl) => (sl.slotIndex === 0 ? { ...sl, card: matchCard } : sl)) }
+          : p,
+      ),
+    };
+
+    const burst = apply(
+      s,
+      { type: 'BURST_ATTEMPT', playerId: 'p1', discardId: opp.discardId, targetPlayerId: 'p2', slotIndex: 0 },
+      2500,
+      () => 0,
+    ).state;
+    expect(burst.pendingTransfer).not.toBeNull();
+
+    // Expire final window at 5200 -> opportunity EXPIRED, phase stays FINAL_BURST_WAIT, results null
+    const expired = apply(burst, { type: 'ADVANCE_DEADLINES' }, 5200, () => 0).state;
+    expect(expired.phase).toBe('FINAL_BURST_WAIT');
+    expect(expired.opportunity?.status).toBe('EXPIRED');
+    expect(expired.results).toBeNull();
+    expect(expired.players[1]!.slots[0]!.card).toBeNull();
+
+    // Transfer timeout at 12500 settles card movement and scores once
+    const settled = apply(expired, { type: 'ADVANCE_DEADLINES' }, 12500, () => 0).state;
+    expect(settled.phase).toBe('ENDED');
+    expect(settled.results).not.toBeNull();
+    expect(settled.players[0]!.slots[0]!.card).toBeNull();
+    expect(settled.players[1]!.slots[0]!.card).not.toBeNull();
+  });
 });
