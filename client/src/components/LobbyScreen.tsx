@@ -5,12 +5,14 @@ export interface LobbyScreenProps {
   state: ProjectedGameState;
   onToggleReady: (ready: boolean) => void;
   onStartMatch: () => void;
+  onLeaveRoom: () => void;
 }
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   state,
   onToggleReady,
   onStartMatch,
+  onLeaveRoom,
 }) => {
   const me = state.players.find((p) => p.id === state.viewerId);
   const allReady = state.players.length >= 2 && state.players.every((p) => p.connected && p.ready);
@@ -42,6 +44,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             Start match
           </button>
         )}
+        <button type="button" onClick={onLeaveRoom}>
+          Leave room
+        </button>
       </div>
     </main>
   );

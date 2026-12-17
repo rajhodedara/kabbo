@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ClientAction, ProjectedGameState } from '@kabbo/shared';
+import type { ActionAck, ClientAction, ProjectedGameState } from '@kabbo/shared';
 import {
+  clearRoomSession,
   KabboClientConnection,
+  loadActiveRoomSession,
   saveRoomSession,
   type RoomSession,
 } from './net/session';
@@ -11,37 +13,107 @@ import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
 import { ResultsScreen } from './components/ResultsScreen';
 
+const TURN_SCOPED_VERBS = new Set<ClientAction['type']>([
+  'DRAW',
+  'DISCARD_DRAWN',
+  'EXCHANGE_DRAWN',
+  'USE_POWER',
+  'POWER_INSPECT',
+  'KING_SWAP',
+  'KING_SKIP',
+  'END_TURN',
+  'CALL_KABBO',
+]);
+
+function formatAckFeedback(ack: ActionAck): string | null {
+  if (ack.reason === 'MISMATCH') {
+    return ack.penaltyDealt
+      ? 'Burst mismatch (+1 penalty)'
+      : 'Burst mismatch (no penalty card available)';
+  }
+  if (ack.reason === 'LATE') {
+    return ack.penaltyDealt
+      ? 'Too late — already claimed (+1 penalty)'
+      : 'Too late — already claimed';
+  }
+  if (!ack.accepted) {
+    return `Action rejected: ${ack.reason}`;
+  }
+  return null;
+}
+
 export const App: React.FC = () => {
   const [state, setState] = useState<ProjectedGameState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [isConnected, setIsConnected] = useState<boolean>(false);
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,
+  );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const connRef = useRef<KabboClientConnection | null>(null);
+  const activeSessionRef = useRef<RoomSession | null>(null);
+  const serverClockRef = useRef<{ serverNowMs: number; receivedAtMs: number } | null>(null);
+
+  const connectWithSession = (session: RoomSession) => {
+    saveRoomSession(session);
+    activeSessionRef.current = session;
+    const conn = new KabboClientConnection();
+    connRef.current = conn;
+    conn.connect(session, {
+      onConnectionChange: (connected) => {
+        setIsConnected(connected);
+      },
+      onState: (incoming) => {
+        serverClockRef.current = { serverNowMs: incoming.serverNowMs, receivedAtMs: Date.now() };
+        setState((prev) => reconcileState(prev, incoming));
+      },
+      onKicked: (reason) => {
+        clearRoomSession(session.roomCode);
+        activeSessionRef.current = null;
+        setError(`Disconnected: ${reason}`);
+        setState(null);
+        setFeedback(null);
+      },
+      onConnectError: (reason) => {
+        if (reason === 'UNAUTHORIZED') {
+          clearRoomSession(session.roomCode);
+          activeSessionRef.current = null;
+          conn.disconnect();
+          setError('Session expired or invalid');
+          setState(null);
+        }
+      },
+    });
+  };
 
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 250);
+    const existing = loadActiveRoomSession();
+    if (existing) {
+      connectWithSession(existing);
+    }
+
+    const onVisibilityChange = () => {
+      setIsTabHidden(document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const id = setInterval(() => setNowMs(Date.now()), 100);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(id);
       connRef.current?.disconnect();
     };
   }, []);
 
-  const connectWithSession = (session: RoomSession) => {
-    saveRoomSession(session);
-    const conn = new KabboClientConnection();
-    connRef.current = conn;
-    conn.connect(session, {
-      onState: (incoming) => {
-        setState((prev) => reconcileState(prev, incoming));
-      },
-      onKicked: (reason) => {
-        setError(`Disconnected: ${reason}`);
-        setState(null);
-      },
-    });
-  };
+  const estimatedServerNowMs = serverClockRef.current
+    ? serverClockRef.current.serverNowMs +
+      Math.max(0, nowMs - serverClockRef.current.receivedAtMs)
+    : nowMs;
 
   const handleCreateRoom = async (nickname: string) => {
     setError(null);
+    setFeedback(null);
     const res = await fetch('/api/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -57,6 +129,7 @@ export const App: React.FC = () => {
 
   const handleJoinRoom = async (roomCode: string, nickname: string) => {
     setError(null);
+    setFeedback(null);
     const res = await fetch(`/api/rooms/${roomCode}/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -70,9 +143,34 @@ export const App: React.FC = () => {
     connectWithSession(session);
   };
 
-  const sendAction = (action: ClientAction) => {
+  const sendAction = (
+    action: ClientAction,
+    overrideScope?: { matchId: number; turnId: number },
+  ) => {
+    if (!state || !connRef.current || !isConnected) return;
+    const matchId = overrideScope?.matchId ?? state.matchId;
+    const turnId = TURN_SCOPED_VERBS.has(action.type)
+      ? (overrideScope?.turnId ?? state.turnId)
+      : undefined;
+    void connRef.current.sendAction(matchId, action, turnId).then((ack) => {
+      const msg = formatAckFeedback(ack);
+      if (msg) {
+        setFeedback(msg);
+      } else if (ack.accepted) {
+        setFeedback(null);
+      }
+    });
+  };
+
+  const handleLeaveRoom = async () => {
     if (!state || !connRef.current) return;
-    void connRef.current.sendAction(state.matchId, action);
+    const code = state.roomCode;
+    await connRef.current.sendAction(state.matchId, { type: 'LEAVE_ROOM' });
+    connRef.current.disconnect();
+    clearRoomSession(code);
+    activeSessionRef.current = null;
+    setState(null);
+    setFeedback(null);
   };
 
   if (!state) {
@@ -91,24 +189,43 @@ export const App: React.FC = () => {
         state={state}
         onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
         onStartMatch={() => sendAction({ type: 'START_MATCH' })}
+        onLeaveRoom={() => void handleLeaveRoom()}
       />
     );
   }
 
   if (state.phase === 'ENDED' && state.results) {
-    return <ResultsScreen results={state.results} />;
+    return (
+      <ResultsScreen
+        results={state.results}
+        state={state}
+        onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
+        onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
+        onStartRematch={() => sendAction({ type: 'START_MATCH' })}
+        onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
+        onLeaveRoom={() => void handleLeaveRoom()}
+        feedback={feedback}
+      />
+    );
   }
 
   const isMyTurn = state.currentTurnPlayerId === state.viewerId;
   const me = state.players.find((p) => p.id === state.viewerId);
+  const meHasCards = Boolean(me && !me.abandoned && me.slots.some((s) => s.occupied));
+  const transferPending = state.pendingTransfer !== null;
+  const isTransferGiver = state.pendingTransfer?.giverId === state.viewerId;
+
   const canDraw =
+    !transferPending &&
     isMyTurn &&
     (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') &&
     !state.myPendingDraw &&
     !state.myPendingPower &&
     state.postActionDeadlineMs === null &&
-    (state.preDrawLockUntilMs === null || nowMs >= state.preDrawLockUntilMs);
+    (state.preDrawLockUntilMs === null || estimatedServerNowMs >= state.preDrawLockUntilMs);
+
   const canCallKabbo =
+    !transferPending &&
     isMyTurn &&
     state.phase === 'PLAYING' &&
     state.kabboCallerId === null &&
@@ -116,63 +233,106 @@ export const App: React.FC = () => {
     !state.myPendingPower &&
     (state.postActionDeadlineMs !== null ||
       state.preDrawLockUntilMs === null ||
-      nowMs >= state.preDrawLockUntilMs);
+      estimatedServerNowMs >= state.preDrawLockUntilMs);
+
   const canEndTurn =
+    !transferPending &&
     isMyTurn &&
     (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') &&
     state.postActionDeadlineMs !== null &&
     !state.myPendingDraw &&
     !state.myPendingPower;
-  const isPowerCard =
+
+  const isUsablePowerCard =
     state.myPendingDraw !== null &&
-    (state.myPendingDraw.rank === 11 ||
-      state.myPendingDraw.rank === 12 ||
-      state.myPendingDraw.rank === 13);
+    (state.myPendingDraw.rank === 12 ||
+      state.myPendingDraw.rank === 13 ||
+      (state.myPendingDraw.rank === 11 && meHasCards));
+
+  const visibleInspections =
+    !isConnected || isTabHidden
+      ? []
+      : state.activeInspections.filter((insp) => estimatedServerNowMs < insp.expiresAtMs);
+
+  const visiblePendingDraw =
+    !isConnected || isTabHidden ? null : state.myPendingDraw;
 
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
+    const scope = { matchId: state.matchId, turnId: state.turnId };
     if (state.pendingTransfer) {
       if (state.pendingTransfer.giverId === state.viewerId && playerId === state.viewerId) {
-        sendAction({
-          type: 'TRANSFER_CARD',
-          transferId: state.pendingTransfer.transferId,
-          slotIndex,
-        });
+        sendAction(
+          {
+            type: 'TRANSFER_CARD',
+            transferId: state.pendingTransfer.transferId,
+            slotIndex,
+          },
+          scope,
+        );
+        return;
+      }
+      if (
+        meHasCards &&
+        state.opportunity &&
+        (state.opportunity.status === 'UNCLAIMED' || state.opportunity.status === 'CLAIMED_OPEN')
+      ) {
+        sendAction(
+          {
+            type: 'BURST_ATTEMPT',
+            discardId: state.opportunity.discardId,
+            targetPlayerId: playerId,
+            slotIndex,
+          },
+          scope,
+        );
       }
       return;
     }
     if (state.myPendingPower) {
       if (state.myPendingPower.stage === 'SELECT_TARGET') {
-        sendAction({
-          type: 'POWER_INSPECT',
-          targetPlayerId: playerId,
-          slotIndex,
-        });
+        const isJack = state.myPendingPower.powerType === 'JACK';
+        const targetPlayer = state.players.find((p) => p.id === playerId);
+        if (!targetPlayer || targetPlayer.abandoned) return;
+        if (isJack && playerId !== state.viewerId) return;
+        if (!isJack && playerId === state.viewerId) return;
+        sendAction(
+          {
+            type: 'POWER_INSPECT',
+            targetPlayerId: playerId,
+            slotIndex,
+          },
+          scope,
+        );
       } else if (
         state.myPendingPower.stage === 'KING_DECISION' &&
         playerId === state.viewerId
       ) {
-        sendAction({ type: 'KING_SWAP', ownSlotIndex: slotIndex });
+        sendAction({ type: 'KING_SWAP', ownSlotIndex: slotIndex }, scope);
       }
       return;
     }
     if (state.phase === 'INITIAL_PEEK' && playerId === state.viewerId && !me?.peekDone) {
-      sendAction({ type: 'INSPECT_INITIAL', slotIndex });
+      sendAction({ type: 'INSPECT_INITIAL', slotIndex }, scope);
       return;
     }
     if (isMyTurn && state.myPendingDraw && playerId === state.viewerId) {
-      sendAction({ type: 'EXCHANGE_DRAWN', slotIndex });
+      sendAction({ type: 'EXCHANGE_DRAWN', slotIndex }, scope);
       return;
     }
     if (
+      meHasCards &&
       state.opportunity &&
       (state.opportunity.status === 'UNCLAIMED' || state.opportunity.status === 'CLAIMED_OPEN')
     ) {
-      sendAction({
-        type: 'BURST_ATTEMPT',
-        discardId: state.opportunity.discardId,
-        targetPlayerId: playerId,
-        slotIndex,
-      });
+      sendAction(
+        {
+          type: 'BURST_ATTEMPT',
+          discardId: state.opportunity.discardId,
+          targetPlayerId: playerId,
+          slotIndex,
+        },
+        scope,
+      );
     }
   };
 
@@ -202,7 +362,7 @@ export const App: React.FC = () => {
         )}
         {state.pendingTransfer && (
           <span data-testid="transfer-status">
-            {state.pendingTransfer.giverId === state.viewerId
+            {isTransferGiver
               ? 'Transfer required: pick an own card'
               : 'Transfer pending'}
           </span>
@@ -220,10 +380,10 @@ export const App: React.FC = () => {
           </button>
         )}
 
-        {state.myPendingDraw && (
+        {visiblePendingDraw && !transferPending && (
           <>
             <span data-testid="pending-draw">
-              Drawn: {formatCardLabel(state.myPendingDraw)}
+              Drawn: {formatCardLabel(visiblePendingDraw)}
             </span>
             <button
               type="button"
@@ -231,7 +391,7 @@ export const App: React.FC = () => {
             >
               Discard drawn
             </button>
-            {isPowerCard && (
+            {isUsablePowerCard && (
               <button
                 type="button"
                 onClick={() => sendAction({ type: 'USE_POWER' })}
@@ -242,7 +402,7 @@ export const App: React.FC = () => {
           </>
         )}
 
-        {state.myPendingPower && (
+        {state.myPendingPower && !transferPending && (
           <>
             <span data-testid="power-status">
               {state.myPendingPower.stage === 'SELECT_TARGET'
@@ -271,9 +431,19 @@ export const App: React.FC = () => {
             Call Kabbo
           </button>
         )}
+
+        <button type="button" onClick={() => void handleLeaveRoom()}>
+          Leave room
+        </button>
+
+        {feedback && (
+          <span data-testid="ack-feedback" role="status">
+            {feedback}
+          </span>
+        )}
       </div>
 
-      {state.activeInspections.length > 0 && (
+      {visibleInspections.length > 0 && (
         <div
           data-testid="inspection-banner"
           style={{
@@ -284,7 +454,7 @@ export const App: React.FC = () => {
             alignItems: 'center',
           }}
         >
-          {state.activeInspections.map((insp) => (
+          {visibleInspections.map((insp) => (
             <div key={insp.inspectionId} style={{ display: 'flex', gap: '6px' }}>
               <span data-testid="inspection-face">
                 Slot {insp.slotIndex}: {formatCardLabel(insp.card)}
