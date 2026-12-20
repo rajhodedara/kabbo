@@ -18,6 +18,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
+      timeout: 90000,
       use: { ...devices['Desktop Safari'], hasTouch: true },
     },
   ],

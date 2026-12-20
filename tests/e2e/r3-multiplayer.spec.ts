@@ -61,7 +61,8 @@ test.describe('R3 client & multiplayer completion', () => {
   });
 
   test('two consecutive matches with rematch roster change and host migration', async ({ browser }) => {
-    test.setTimeout(90000);
+    // This budget covers three browsers and two full matches on traced Windows WebKit.
+    test.setTimeout(150000);
     const ctx1 = await browser.newContext();
     const ctx2 = await browser.newContext();
     const ctx3 = await browser.newContext();
