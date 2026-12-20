@@ -20,17 +20,25 @@ function nextActivePlayerId(state: InternalGameState, currentId: string): string
   return null;
 }
 
-function endMatch(state: InternalGameState): InternalGameState {
+export function endMatch(state: InternalGameState): InternalGameState {
+  const extraReturned = [];
+  if (state.pendingDraw) extraReturned.push(state.pendingDraw.card);
+  if (state.pendingPower) extraReturned.push(state.pendingPower.card);
   return {
     ...state,
     stateRevision: state.stateRevision + 1,
     phase: 'ENDED',
+    drawPile: extraReturned.length > 0 ? [...state.drawPile, ...extraReturned] : state.drawPile,
     currentTurnPlayerId: null,
     turnDeadlineMs: null,
     postActionDeadlineMs: null,
+    peekDeadlineMs: null,
+    preDrawLockUntilMs: null,
     finalBurstDeadlineMs: null,
     pendingDraw: null,
     pendingPower: null,
+    activeInspections: [],
+    opportunity: state.opportunity ? { ...state.opportunity, status: 'EXPIRED' } : null,
     results: computeMatchResults(state.players, state.kabboCallerId),
   };
 }
@@ -51,6 +59,18 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
           turnDeadlineMs: null,
           postActionDeadlineMs: null,
           finalBurstDeadlineMs: at + state.config.finalBurstDurationMs,
+        };
+      }
+      if (state.pendingTransfer !== null) {
+        return {
+          ...state,
+          stateRevision: state.stateRevision + 1,
+          phase: 'FINAL_BURST_WAIT',
+          finalRoundRemainingIds: [],
+          currentTurnPlayerId: null,
+          turnDeadlineMs: null,
+          postActionDeadlineMs: null,
+          finalBurstDeadlineMs: null,
         };
       }
       return endMatch({ ...state, finalRoundRemainingIds: [] });
@@ -95,6 +115,75 @@ export function advanceTurn(state: InternalGameState, at: number): InternalGameS
     ...(state.pendingTransfer
       ? { pendingTransfer: { ...state.pendingTransfer, pausedAtMs: at } }
       : {}),
+  };
+}
+
+export function forceDiscardPendingDraw(
+  state: InternalGameState,
+  playerId: string,
+  at: number,
+  discardId: string,
+): InternalGameState {
+  if (!state.pendingDraw || state.pendingDraw.playerId !== playerId) return state;
+  const card = state.pendingDraw.card;
+  const turnEnd = state.turnDeadlineMs ?? at + state.config.turnDurationMs;
+  const postDeadline = Math.min(turnEnd, at + state.config.postActionDurationMs);
+  return {
+    ...state,
+    stateRevision: state.stateRevision + 1,
+    discardPile: [...state.discardPile, card],
+    pendingDraw: null,
+    preDrawLockUntilMs: at + state.config.preDrawLockDurationMs,
+    postActionDeadlineMs: postDeadline,
+    lastTurnProducedDiscard: true,
+    opportunity: {
+      discardId,
+      status: 'UNCLAIMED',
+      card: { suit: card.suit, rank: card.rank },
+    },
+  };
+}
+
+export function forceTimeoutDrawAndDiscard(
+  state: InternalGameState,
+  playerId: string,
+  at: number,
+  randomInt: (upper: number) => number,
+): InternalGameState | null {
+  if (!isPlayPhase(state.phase) || state.currentTurnPlayerId !== playerId) return state;
+  let drawPile = state.drawPile;
+  let discardPile = state.discardPile;
+
+  if (drawPile.length === 0) {
+    if (discardPile.length <= 1) {
+      return null;
+    }
+    const physicalTop = discardPile[discardPile.length - 1]!;
+    const recyclable = discardPile.slice(0, -1);
+    drawPile = shuffleDeck(recyclable, randomInt);
+    discardPile = [physicalTop];
+  }
+
+  const drawn = drawPile[drawPile.length - 1]!;
+  const nextDrawPile = drawPile.slice(0, -1);
+  const nextRev = state.stateRevision + 1;
+  const turnEnd = state.turnDeadlineMs ?? at + state.config.turnDurationMs;
+  const postDeadline = Math.min(turnEnd, at + state.config.postActionDurationMs);
+
+  return {
+    ...state,
+    stateRevision: nextRev,
+    drawPile: nextDrawPile,
+    discardPile: [...discardPile, drawn],
+    pendingDraw: null,
+    preDrawLockUntilMs: at + state.config.preDrawLockDurationMs,
+    postActionDeadlineMs: postDeadline,
+    lastTurnProducedDiscard: true,
+    opportunity: {
+      discardId: `disc-${nextRev}`,
+      status: 'UNCLAIMED',
+      card: { suit: drawn.suit, rank: drawn.rank },
+    },
   };
 }
 

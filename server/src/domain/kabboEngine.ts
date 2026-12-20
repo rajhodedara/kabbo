@@ -7,13 +7,13 @@ import {
 } from './inspection.js';
 import {
   advanceTurn,
+  endMatch,
   handleCallKabbo,
   handleDiscardDrawn,
   handleDraw,
   handleEndTurn,
   handleExchangeDrawn,
 } from './turns.js';
-import { computeMatchResults } from './scoring.js';
 import {
   abandonPlayers,
   handleOptInRematch,
@@ -142,12 +142,7 @@ function settleAtInstant(
     next.finalBurstDeadlineMs === null &&
     next.pendingTransfer === null
   ) {
-    next = {
-      ...next,
-      stateRevision: next.stateRevision + 1,
-      phase: 'ENDED',
-      results: computeMatchResults(next.players, next.kabboCallerId),
-    };
+    next = endMatch(next);
   }
 
   if (next.phase === 'INITIAL_PEEK' && next.peekDeadlineMs !== null && t >= next.peekDeadlineMs) {
@@ -218,7 +213,7 @@ function settleDeadlines(
   randomInt: (upper: number) => number,
 ): InternalGameState {
   let next = state;
-  for (let guard = 0; guard < 256; guard++) {
+  for (let guard = 0; guard < 100_000; guard++) {
     const earliest = getEarliestDueDeadline(next);
     if (earliest === null || earliest > at) break;
     const after = settleAtInstant(next, earliest, randomInt);
@@ -405,6 +400,7 @@ export function apply(
         cursor += 4;
         return {
           ...p,
+          ready: false,
           slots: hand.map((card, slotIndex) => ({ slotIndex, card })),
           initialPeeksUsed: 0,
           inspectedInitialSlots: [],

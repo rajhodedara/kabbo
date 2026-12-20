@@ -123,19 +123,19 @@ test.describe('Kabbo M1 circular table layout', () => {
   test('capture M1 screenshots (portrait, landscape, overflow, desktop)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?fixture=1');
-    await page.screenshot({ path: `docs/m1/${browserName}-portrait-390x844.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${browserName}-portrait-390x844.png`) });
 
     await page.getByRole('button', { name: 'Overflow' }).click();
     await page.getByRole('button', { name: 'Long names' }).click();
-    await page.screenshot({ path: `docs/m1/${browserName}-overflow-390x844.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${browserName}-overflow-390x844.png`) });
 
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.screenshot({ path: `docs/m1/${browserName}-landscape-844x390.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${browserName}-landscape-844x390.png`) });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.screenshot({ path: `docs/m1/${browserName}-desktop-1280x800.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${browserName}-desktop-1280x800.png`) });
   });
 });

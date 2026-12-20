@@ -18,7 +18,7 @@ export interface RoomEntry {
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DEFAULT_IDLE_TTL_MS = 15 * 60_000;
-const DEFAULT_ENDED_TTL_MS = 5 * 60_000;
+const DEFAULT_ENDED_TTL_MS = 15 * 60_000;
 
 export class RoomManager {
   private readonly rooms = new Map<string, RoomEntry>();
@@ -35,6 +35,7 @@ export class RoomManager {
         events: PublicEvent[],
       ) => void;
       onKickSocket: (socketId: string, reason: string) => void;
+      onBindCommitted?: (roomCode: string, playerId: string, socketId: string) => void;
       onRevokeSeat?: (roomCode: string, playerId: string, reason: string) => void;
       onRoomDisposed?: (roomCode: string) => void;
     },
@@ -47,7 +48,10 @@ export class RoomManager {
     const roomCode = this.generateUniqueCode();
     const playerId = randomUUID();
     const token = randomBytes(32).toString('hex');
-    const nowFn = this.hooks.now ?? (() => Date.now());
+    const baseEpoch = Date.now();
+    const basePerf = performance.now();
+    const nowFn =
+      this.hooks.now ?? (() => Math.floor(baseEpoch + (performance.now() - basePerf)));
 
     const entry: RoomEntry = {
       roomCode,
@@ -65,6 +69,9 @@ export class RoomManager {
       randomId: () => randomUUID(),
       onEmitState: (pid, state, events) =>
         this.hooks.onEmitState(roomCode, pid, state, events),
+      onBindCommitted: (pid, sockId) => {
+        this.hooks.onBindCommitted?.(roomCode, pid, sockId);
+      },
       onKickSocket: this.hooks.onKickSocket,
       onRevokeSeat: (pid, reason) => {
         this.revokeTokensForPlayer(entry, pid);
@@ -82,7 +89,22 @@ export class RoomManager {
           this.disposeRoom(roomCode);
           return;
         }
-        this.resetIdleTimer(entry, state.phase === 'ENDED');
+        if (state.phase === 'LOBBY' || state.phase === 'ENDED') {
+          let maxGraceRem = 0;
+          const tNow = nowFn();
+          for (const p of state.players) {
+            if (!p.abandoned && p.graceDeadlineMs !== null) {
+              maxGraceRem = Math.max(maxGraceRem, p.graceDeadlineMs - tNow);
+            }
+          }
+          this.resetIdleTimer(entry, state.phase === 'ENDED', maxGraceRem);
+        } else if (entry.idleTimer) {
+          clearTimeout(entry.idleTimer);
+          entry.idleTimer = null;
+        }
+      },
+      onCorrupted: () => {
+        this.disposeRoom(roomCode);
       },
     });
 
@@ -112,6 +134,9 @@ export class RoomManager {
 
     const playerId = randomUUID();
     const joinRes = await entry.controller.enqueueJoin(playerId, nickname);
+    if (this.rooms.get(entry.roomCode) !== entry) {
+      return { ok: false, status: 404, error: 'ROOM_NOT_FOUND' };
+    }
     if (!joinRes.accepted) {
       const error =
         joinRes.reason === 'INVALID_PHASE' ? 'MATCH_ALREADY_STARTED' : 'ROOM_FULL';
@@ -121,7 +146,10 @@ export class RoomManager {
     const token = randomBytes(32).toString('hex');
     entry.tokens.set(token, playerId);
     const resMs = entry.controller.getConfig().seatReservationDurationMs;
-    const nowFn = this.hooks.now ?? (() => Date.now());
+    const baseEpoch = Date.now();
+    const basePerf = performance.now();
+    const nowFn =
+      this.hooks.now ?? (() => Math.floor(baseEpoch + (performance.now() - basePerf)));
     entry.controller.setReservationDeadline(playerId, nowFn() + resMs);
     this.scheduleReservationExpiry(entry, playerId, token, resMs);
 
@@ -169,14 +197,15 @@ export class RoomManager {
     }
   }
 
-  private resetIdleTimer(entry: RoomEntry, isEnded: boolean): void {
+  private resetIdleTimer(entry: RoomEntry, isEnded: boolean, minGraceRemainingMs = 0): void {
     if (entry.idleTimer) {
       clearTimeout(entry.idleTimer);
       entry.idleTimer = null;
     }
-    const ttl = isEnded
+    const baseTtl = isEnded
       ? (this.hooks.endedTtlMs ?? DEFAULT_ENDED_TTL_MS)
       : (this.hooks.idleTtlMs ?? DEFAULT_IDLE_TTL_MS);
+    const ttl = minGraceRemainingMs > 0 ? Math.max(baseTtl, minGraceRemainingMs + 50) : baseTtl;
     entry.idleTimer = setTimeout(() => {
       this.disposeRoom(entry.roomCode);
     }, ttl);

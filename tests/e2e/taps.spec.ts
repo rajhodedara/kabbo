@@ -8,6 +8,19 @@ test('direct-tap burst attempt shows explicit opportunity status and safe ack fe
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
   let testErr: unknown;
+  let trackBursts = false;
+  const sentActions: string[] = [];
+
+  await guest.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((msg) => {
+      if (trackBursts && typeof msg === 'string' && msg.includes('BURST_ATTEMPT')) {
+        sentActions.push(msg);
+      }
+      server.send(msg);
+    });
+    server.onMessage((msg) => ws.send(msg));
+  });
 
   try {
     await host.goto('/');
@@ -32,13 +45,25 @@ test('direct-tap burst attempt shows explicit opportunity status and safe ack fe
 
     await expect(guest.getByTestId('opportunity-status')).toHaveText('Burst: Open');
 
-    // Guest directly taps own slot 0 to attempt a burst
+    // Guest directly taps own slot 0 to attempt a burst and observes safe feedback
     await guest.locator('[data-testid$="-0"]').first().click();
     await expect(guest.getByTestId('opportunity-status')).toBeVisible();
-
-    // Rapid double tap does not crash or corrupt state
-    await guest.locator('[data-testid$="-1"]').first().dblclick();
     await expect(guest.getByTestId('game-table')).toBeVisible();
+
+    // Stale held press: hold pointer down on guest slot 0 while host draws & discards, then release -> zero commands
+    const slot0 = guest.locator('[data-testid$="-0"]').first();
+    const box = (await slot0.boundingBox())!;
+    await guest.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await guest.mouse.down();
+    // Wait for guest turn -> Draw -> Discard (changes opportunity discardId while mouse is down)
+    await expect(guest.getByRole('button', { name: 'Draw' })).toBeEnabled({ timeout: 5000 });
+    await guest.getByRole('button', { name: 'Draw' }).click();
+    await guest.getByRole('button', { name: 'Discard drawn' }).click();
+    trackBursts = true;
+    sentActions.length = 0;
+    await guest.mouse.up();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sentActions).toHaveLength(0);
   } catch (err) {
     testErr = err;
   } finally {
@@ -50,7 +75,7 @@ test('direct-tap burst attempt shows explicit opportunity status and safe ack fe
   if (testErr) throw testErr;
 });
 
-test('150ms simulated RTT across both transport legs exercises real gameplay and burst arbitration', async ({
+test('150ms simulated RTT across both WebSocket legs exercises real gameplay and burst arbitration', async ({
   browser,
 }) => {
   const hostCtx = await browser.newContext();
@@ -58,15 +83,20 @@ test('150ms simulated RTT across both transport legs exercises real gameplay and
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
   let testErr: unknown;
+  let clientFrames = 0;
+  let serverFrames = 0;
 
   for (const page of [host, guest]) {
-    await page.route('**/api/**', async (route) => {
-      await new Promise((r) => setTimeout(r, 150));
-      await route.continue();
-    });
-    await page.route('**/socket.io/**', async (route) => {
-      await new Promise((r) => setTimeout(r, 150));
-      await route.continue();
+    await page.routeWebSocket(/socket\.io/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((msg) => {
+        clientFrames++;
+        setTimeout(() => server.send(msg), 75);
+      });
+      server.onMessage((msg) => {
+        serverFrames++;
+        setTimeout(() => ws.send(msg), 75);
+      });
     });
   }
 
@@ -100,6 +130,8 @@ test('150ms simulated RTT across both transport legs exercises real gameplay and
     ]);
     await expect(host.getByTestId('game-table')).toBeVisible();
     await expect(guest.getByTestId('game-table')).toBeVisible();
+    expect(clientFrames).toBeGreaterThan(0);
+    expect(serverFrames).toBeGreaterThan(0);
   } catch (err) {
     testErr = err;
   } finally {

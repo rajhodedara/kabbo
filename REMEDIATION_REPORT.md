@@ -1,76 +1,54 @@
-# Kabbo M1–M6 Remediation Report
+# Kabbo M1–M6 Remediation Report (Second Pass)
 
-Branch: `m6-remediation` (branched from `c7249b5`).
-Milestone 7 was not started.
+- **Branch:** `m6-remediation`
+- **Audited Baseline SHA:** `e1d6f89dc06e8f8896ba2a3880341f524a2ec484`
+- **Milestone 7 Status:** Suspended (not started)
 
-## 1. Audit Finding Dispositions
+## 1. Finding-by-Finding Disposition (H1–H9, M1–M8, L1–L2)
 
-| ID | Severity | Disposition | Summary of Fix |
-| --- | --- | --- | --- |
-| H1 | High | **Resolved** | `FINAL_BURST_WAIT` closes opportunity immediately at `finalBurstDeadlineMs` while holding match in settlement until `pendingTransfer` resolves, then transitions to `ENDED` and scores once. |
-| H2 | High | **Resolved** | Enforced mutually exclusive turn substates (`pendingDraw`, `pendingPower`, `postActionDeadlineMs`) and `pendingTransfer` guards across `DRAW`, `DISCARD_DRAWN`, `EXCHANGE_DRAWN`, `USE_POWER`, `END_TURN`, and `CALL_KABBO`. |
-| H3 | High | **Resolved** | Added monotonic `turnId` to `InternalGameState`, `ProjectedGameState`, and `ActionEnvelope`; validated `turnId` in `RoomController` after due deadline settlement; gated client sends on live connection without offline queuing. |
-| H4 | High | **Resolved** | Wired `onRevokeSeat` from `RoomController` to `RoomManager` and `socketGateway` to revoke tokens and disconnect sockets on departure/exclusion; revalidated live seat in `bindSocket` after settling due deadlines. |
-| H5 | High | **Resolved** | Implemented `START_MATCH` from `ENDED` for connected, ready, opted-in participants with eligible-host retention / earliest-joined migration, nonparticipant exclusion, and full `ResultsScreen` rematch controls. |
-| H6 | High | **Resolved** | Implemented active-room session recovery via `sessionStorage` (`kabbo:activeRoom`) on reload, invalid-session cleanup on `UNAUTHORIZED`/`kicked`, and private-view hiding on disconnect, `visibilitychange`, and local server-time expiry. |
-| H7 | High | **Resolved** | Settled active `pendingDraw`, `pendingPower`, and undrawn turns via timeout rules on departure; auto-skipped invalidated King decisions and cleared target inspections; prevented transfer `pausedAtMs` leak across turn advance; elected host on disconnected survivor reconnect; fixed `INITIAL_PEEK` completion on departure and disconnected first-seat 10s budget; froze `ENDED` results; computed real `scoreHand` for sole forfeit winner. |
-| H8 | High | **Resolved** | Removed `LOBBY` leavers instead of retaining abandoned markers; started grace timer on `LOBBY` disconnect; added per-room idle/ended/empty disposal in `RoomManager`; added `disposed`/`corrupted` guards in `RoomController` and limiter key cleanup. |
-| H9 | High | **Resolved** | Synchronized `package-lock.json` and verified `npm ci` from a clean archive checkout. |
-| M1 | Medium | **Resolved** | Replaced single-pass `settleDeadlines` with chronological instant-by-instant settlement (`getEarliestDueDeadline` + `settleAtInstant` equality order); published deadline-driven state changes even when the triggering command is rejected. |
-| M2 | Medium | **Resolved** | Made `joinRoom` atomic via `RoomController.enqueueJoin` using configured `maxPlayers` and `seatReservationDurationMs`, issuing tokens only after domain admission. |
-| M3 | Medium | **Resolved** | Included `actionSeq` and `turnId` in retry `payloadHash`; returned `duplicate: true` on cached retries; checked `peekDuplicate` before `actionLimiter`; reset per-epoch `highWaterSeq` and retired old-epoch dedup caches on `matchId` increment. |
-| M4 | Medium | **Resolved** | Plumbed `allowedOrigins` through `startKabboServer` to HTTP and Socket.IO `cors` + WebSocket `allowRequest`; enforced strict `socketAuthSchema` (`roomCode`, `playerId`, `sessionToken`). |
-| M5 | Medium | **Resolved** | Derived legal interaction modes and scoped gestures in `App.tsx`, disabled conflicting controls during `pendingTransfer`, restricted Jack at 0 cards and power targets, exposed `Leave room`, and surfaced safe `ack-feedback`. |
-| M6 | Medium | **Resolved** | Added stream-abort/error `try/catch` in `httpRoutes.ts`, `try/catch` boundaries in `socketGateway.ts`, and `corrupted`-room isolation in `RoomController` without leaking card identities. |
-| M7 | Medium | **Resolved** | Replaced weak unit, integration, and E2E assertions across `transfer`, `exhaustion`, `rematch`, `wire`, `race`, `reconnect`, `privacy`, `taps`, and `first-match`; isolated E2E bootstrap rate budget via `tests/e2e/test-server.ts`. |
-| M8 | Medium | **Mitigated (Dev-Only)** | `npm audit --omit=dev` reports **0** vulnerabilities. Full `npm audit` reports 3 dev-only advisories (`@vitest/mocker`, `tinypool`), which require a breaking major upgrade to `vitest@5.1.2`. Kept `vitest` local-only within the approved stack. |
-| L1 | Low | **Resolved** | Explicitly allowlisted `opportunity` and `results` nested fields in `projectStateForPlayer`. |
-| L2 | Low | **Partially Resolved** | Extracted and reused `completePowerDiscard` across `powers.ts`, `kabboEngine.ts`, and `lifecycle.ts`. |
+| ID | Status | Summary of Remediation & Evidence |
+| --- | --- | --- |
+| H1 | **Resolved** | `server/src/domain/{turns,transfer,lifecycle,kabboEngine}.ts`: `endMatch` centralized; `advanceTurn` and `forceTimeoutDrawAndDiscard` hold `FINAL_BURST_WAIT` when `pendingTransfer !== null`; `settleTransferTimeout` and `handleTransferCard` delegate finalization to `finalizeIfFinalBurstSettled` (called after `abandonPlayers` settles endpoints). Verified in `tests/unit/r1-regressions.test.ts` (1A/1B) and `tests/unit/transfer.test.ts`. |
+| H2 | **Resolved** | Enforced mutually exclusive turn substates and `pendingTransfer` guards across all conflicting verbs; preserved in `r1-regressions.test.ts`. |
+| H3 | **Resolved** | `client/src/net/session.ts` gates `isConnected()` on `bound`, tracks `liveMatchId`, and validates `ack.matchId` against `submittingMatchId` (or `+1` for accepted `START_MATCH`). |
+| H4 | **Resolved** | `server/src/domain/lifecycle.ts` starts 90s grace on `ENDED` disconnects (`!connected && !p.abandoned`); `tests/integration/cleanup.test.ts` verifies `89,999` vs `90,000` ms bind denial and token revocation. |
+| H5 | **Resolved** | `server/src/domain/kabboEngine.ts` resets `ready: false` at deal (`START_MATCH`). Verified in `tests/integration/rematch.test.ts` (opt-in alone rejected with `MIN_PLAYERS_REQUIRED`) and `tests/e2e/r3-multiplayer.spec.ts`. |
+| H6 | **Resolved** | `server/src/adapters/socketGateway.ts` adds `clock_sync` and `resync`; `client/src/App.tsx` computes conservative `offsetUpperMs`/`offsetLowerMs` via `performance.now()`, hides on disconnect/background/clock uncertainty, resyncs on foreground, and schedules exact expiry timers. Verified in `tests/e2e/privacy.spec.ts` (3,600ms delayed WS frame). |
+| H7 | **Resolved** | `server/src/domain/lifecycle.ts` uses `forceDiscardPendingDraw` / `forceTimeoutDrawAndDiscard` (bypassing player lock) on active departure, removes lobby fallback host promotion when all seats are disconnected, and clears `pendingDraw`/`pendingPower`/`activeInspections`/`peekDeadlineMs` on terminal forfeit. |
+| H8 | **Resolved** | `server/src/application/{roomController,roomManager}.ts` and `server/src/adapters/validation.ts`: `ENDED` idle TTL defaults to 15 min, active play cancels idle timer, `ENDED` grace extends idle timer, `dispose()` and `commitTransition` clear per-seat/map state, `SlidingWindowLimiter` prunes inactive keys, and `expireDueReservations` frees capacity on time. |
+| H9 | **Resolved** | Tracked `package-lock.json` synchronized and clean install verified. |
+| M1 | **Resolved** | `server/src/domain/kabboEngine.ts` raises `settleDeadlines` guard to `100_000` (260+ turns). `server/src/application/roomController.ts` stamps monotonic ingress time once, settles due deadlines before duplicate/match/seq checks, and validates wake `wakeGeneration` and `matchId` inside the queue. |
+| M2 | **Resolved** | Atomic `enqueueJoin` admission and reservation expiry verified in `tests/integration/lobby.test.ts` and `tests/integration/cleanup.test.ts`. |
+| M3 | **Resolved** | `server/src/adapters/socketGateway.ts` checks `peekDuplicate` before `actionLimiter` so exact retries bypass rate limiting. |
+| M4 | **Resolved** | `server/src/adapters/validation.ts` (`isOriginAllowed`), `httpRoutes.ts`, and `socketGateway.ts` (`httpServer.prependListener('upgrade', ...)` + `allowRequest`) enforce safe same-origin/dev defaults when unconfigured and reject literal `"null"` and foreign polling->WS upgrades (`tests/integration/wire.test.ts`). |
+| M5 | **Resolved** | `client/src/components/{PlayerHand,GameTable}.tsx` and `App.tsx` bind `gestureScopeKey` + `slotIndex` at pointerdown and enable `claimedVacancy` targeting during `CLAIMED_OPEN` transfers (`tests/e2e/taps.spec.ts`). |
+| M6 | **Resolved** | `server/src/application/roomController.ts` isolates queue errors without rethrowing `ROOM_CORRUPTED` into an unhandled promise, clears room state, and notifies `RoomManager.disposeRoom`. Verified in isolated Node child process (`tests/unit/r2-regressions.test.ts` 2B). |
+| M7 | **Resolved** | Strengthened assertions across `r1-regressions.test.ts`, `r2-regressions.test.ts`, `transfer.test.ts`, `lifecycle.test.ts`, `exhaustion.test.ts`, `cleanup.test.ts`, `ownership.test.ts`, `lobby.test.ts`, `rematch.test.ts`, `wire.test.ts`, `race.test.ts`, `taps.spec.ts`, `privacy.spec.ts`, `first-match.spec.ts`, and `r3-multiplayer.spec.ts`. |
+| M8 | **Tracked (Dev-Only)** | `npm audit --omit=dev` exits `0` (0 vulnerabilities). `npm audit` exits `1` due to dev-only `@vitest/mocker` / `tinypool` (Vitest 5.1.2 major upgrade not forced). |
+| L1 | **Resolved** | `server/src/index.ts` and `socketGateway.ts` use typed `ProjectedGameState` and `PublicEvent[]`; `wire.test.ts` recursively allowlists all nested keys and events with a negative control. |
+| L2 | **Partially Resolved** | Centralized `endMatch`, `forceDiscardPendingDraw`, `forceTimeoutDrawAndDiscard`, and `finalizeIfFinalBurstSettled`; remaining `shuffleDeck` recycling blocks in `turns.ts` and `bursts.ts` preserved without architecture rewrite. |
 
-## 2. Reproduction and Regression Tests
+## 2. Verification Results
 
-- **R1 (`tests/unit/r1-regressions.test.ts`)**: 12 regression tests reproduced H1, H2, H7, and M1 (12/12 failed before fix, 12/12 pass after fix).
-- **R2 (`tests/unit/r2-regressions.test.ts`)**: 7 regression tests reproduced H3, H4, H8, M2, M3, M4, and M6 (6/6 initial + M6 failed before fix, 7/7 pass after fix).
-- **R3 (`tests/e2e/r3-multiplayer.spec.ts`)**: End-to-end browser verification of reload seat recovery, `visibilitychange` private-view hiding, explicit `Leave room`, and 2 consecutive 3-player matches with host withdrawal, host migration, and nonparticipant exclusion.
-- **R4 (`tests/unit/transfer.test.ts`, `tests/unit/exhaustion.test.ts`, `tests/integration/rematch.test.ts`, `tests/integration/wire.test.ts`, `tests/integration/race.test.ts`, `tests/e2e/*.spec.ts`)**: Repaired all weak assertions and verification-backlog entries.
+- `npm.cmd run typecheck`: **Pass** (exit 0)
+- `npm.cmd run build`: **Pass** (exit 0, 65 modules, `dist/assets/index-BAYtlnRs.js` 288.17 kB)
+- `npm.cmd run test`: **Pass** (19 files, 86 tests passed, 9.97s)
+- `npm.cmd audit --omit=dev --json`: **Pass** (exit 0, 0 vulnerabilities)
+- `npm.cmd audit --json`: Exit 1 (3 dev-only Vitest/Tinypool entries)
+- Chromium E2E (`evidence/cr-full-2`): **19/19 Pass** (1.7m), plus re-verified `taps.spec.ts` + `first-match.spec.ts` (`evidence/cr-taps`, **4/4 Pass**, 52.8s)
+- Windows WebKit E2E:
+  - Focused 6-test run (`evidence/wk-focus`, `--trace=off`): **6/6 Pass** (1.4m)
+  - Full WebKit run (`evidence/wk-full`, `--trace=retain-on-failure`): **13/19 Pass** (3.0m) — `first-match.spec.ts` (pre-timeout fix) hit 30s default budget; `taps.spec.ts` (pre-`routeWebSocket` order fix) failed at line 58; `privacy.spec.ts` and `r3-multiplayer.spec.ts` crashed (`Target page, context or browser has been closed`) on host C: drive with ~31.8 MB free space.
 
-## 3. Modified Source Files
+## 3. Gate Status
 
-- `package-lock.json`, `packages/shared/tsconfig.json`, `server/tsconfig.json`, `client/tsconfig.json`, `playwright.config.ts`
-- `packages/shared/src/types.ts`, `packages/shared/src/protocol.ts`
-- `server/src/index.ts`, `server/src/domain/model.ts`, `server/src/domain/kabboEngine.ts`, `server/src/domain/turns.ts`, `server/src/domain/powers.ts`, `server/src/domain/transfer.ts`, `server/src/domain/inspection.ts`, `server/src/domain/lifecycle.ts`, `server/src/domain/projection.ts`
-- `server/src/application/roomController.ts`, `server/src/application/roomManager.ts`
-- `server/src/adapters/validation.ts`, `server/src/adapters/httpRoutes.ts`, `server/src/adapters/socketGateway.ts`
-- `client/src/net/session.ts`, `client/src/App.tsx`, `client/src/components/LobbyScreen.tsx`, `client/src/components/ResultsScreen.tsx`
-- `tests/unit/r1-regressions.test.ts`, `tests/unit/r2-regressions.test.ts`, `tests/unit/controller.test.ts`, `tests/unit/deadlines.test.ts`, `tests/unit/transfer.test.ts`, `tests/unit/exhaustion.test.ts`
-- `tests/integration/lobby.test.ts`, `tests/integration/ownership.test.ts`, `tests/integration/wire.test.ts`, `tests/integration/race.test.ts`, `tests/integration/rematch.test.ts`
-- `tests/e2e/test-server.ts`, `tests/e2e/r3-multiplayer.spec.ts`, `tests/e2e/reconnect.spec.ts`, `tests/e2e/privacy.spec.ts`, `tests/e2e/taps.spec.ts`, `tests/e2e/first-match.spec.ts`
+**M6 remains blocked** on repeatable full Windows WebKit E2E verification (`wk-full` did not pass 19/19 under host C: drive low-disk conditions). Do not begin Milestone 7.
 
-## 4. Verification Commands and Results
+## 4. Follow-up fixes and verification
 
-- `npm ci` (clean `git archive` checkout): **Pass** (138 packages installed).
-- `npm run typecheck` (clean checkout): **Pass** (`tsc -b`).
-- `npm run build` (clean checkout): **Pass** (`vite build`, 65 modules).
-- `npm run test` (clean checkout): **Pass** (19 test files, 71 tests passed).
-- `npm audit --omit=dev` (clean checkout): **Pass** (0 vulnerabilities).
-- `npm audit` (clean checkout): **Exit 1** (3 dev-only advisories in `@vitest/mocker` and `tinypool`).
-- `$env:CI='1'; npm run e2e -- --workers=2 --retries=0` (workspace checkout on commit `f8abc0f` prior to 250ms tick optimization): **Pass** (36/36 passed: 18/18 Chromium, 18/18 WebKit).
-- `$env:CI='1'; npm run e2e -- --workers=1 --retries=0` (clean `%TEMP%` checkout on commit `6abe13e`): **30/36 passed** (18/18 Chromium passed; 12/18 WebKit passed; 6 WebKit interactive tests timed out under `%TEMP%` cold Vite compilation / Windows WebKit I/O slowdown).
-
-## 5. Remediation Commit IDs
-
-- H9 (Lockfile sync): `8db25b5`
-- R1 (Domain correctness): `d520395`
-- R2 (Server security & lifecycle): `0f7f95d`
-- R3 (Client & multiplayer completion): `2f7f882` (plus `6abe13e` timer-tick optimization)
-- R4 (Verification repair): `1c7df4d`, `dc333e7`, `804305d`, `f8abc0f`
-
-## 6. Remaining Confirmed Defects, Suspected Risks, and Missing Verification
-
-- **M8 (dev-only advisories)**: 3 dev-only advisories remain in `vitest` (`@vitest/mocker`, `tinypool`) because resolving them requires a breaking major upgrade to `vitest@5.1.2`.
-- **Windows WebKit E2E timing in cold `%TEMP%` checkouts**: While all 18/18 Chromium tests passed in every run and all 18/18 WebKit tests passed in the local workspace run (`2.5m`), 6 WebKit tests timed out in the isolated `%TEMP%` fresh-checkout run under cold Vite compilation and Windows WebKit process contention.
-- **L2**: Normal draw and penalty recycling still have separate `shuffleDeck` blocks in `turns.ts` and `bursts.ts`.
-
-## 7. Deviations from Approved Requirements
-
-- None. Production timers, security limits (`bootstrapPerMinutePerIp: 10`), and admission policies remain intact in production entrypoints; Playwright uses a test-only server wrapper (`tests/e2e/test-server.ts`) to isolate E2E bootstrap traffic.
+- An unclaimed discard created by a departure no longer allows a second burst to replace an existing gift. Late attempts on a claimed discard retain their existing behavior.
+- An exhausted automatic draw during departure defers scoring until the departure is applied. The regression checks the sole survivor's forfeit win and excludes the departing player.
+- Admission returns `ROOM_NOT_FOUND` if expiring the last reservation disposes the room during the join. A separate regression keeps a bound host and checks that expiring a guest reservation frees capacity.
+- The client drops acknowledgments from previous matches and connections and bounds the wait for a reply. Pointer gestures carry the current binding generation. The gateway handles disconnect during bind, and snapshots and clock synchronization share the server clock.
+- Browser scenarios observe server-driven inspection expiry and turn handoff on their full gameplay paths. The delayed-inspection case verifies the grant reached the relay and records even a brief DOM insertion. Screenshots go to Playwright output directories.
+- The three new gameplay and admission regressions failed before their fixes. The production build passed, all 92 Vitest tests passed, and the production dependency audit reported zero advisories. The first local WebKit run passed 17 of 19 tests and retained its failure traces under `evidence/wk-codex-baseline`.

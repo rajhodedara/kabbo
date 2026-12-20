@@ -97,32 +97,32 @@ test.describe('R3 client & multiplayer completion', () => {
       await p3.getByRole('button', { name: 'Peek done' }).click();
       await expect(p1.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
 
-      // Match 1: Alice draws, discards, calls Kabbo, ends turn; Bob & Charlie complete final turns
-      await p1.getByRole('button', { name: 'Draw' }).click();
-      await p1.getByRole('button', { name: 'Discard drawn' }).click();
+      // Match 1: Alice calls Kabbo pre-draw (ends turn immediately); Bob & Charlie complete final turns
       await p1.getByRole('button', { name: 'Call Kabbo' }).click();
-      await p1.getByRole('button', { name: 'End turn' }).click();
 
       await expect(p2.getByRole('button', { name: 'Draw' })).toBeEnabled({ timeout: 5000 });
       await p2.getByRole('button', { name: 'Draw' }).click();
       await p2.getByRole('button', { name: 'Discard drawn' }).click();
-      await p2.getByRole('button', { name: 'End turn' }).click();
 
       await expect(p3.getByRole('button', { name: 'Draw' })).toBeEnabled({ timeout: 5000 });
       await p3.getByRole('button', { name: 'Draw' }).click();
       await p3.getByRole('button', { name: 'Discard drawn' }).click();
-      await p3.getByRole('button', { name: 'End turn' }).click();
 
       await expect(p1.getByTestId('results')).toBeVisible({ timeout: 8000 });
       await expect(p2.getByTestId('results')).toBeVisible({ timeout: 8000 });
       await expect(p3.getByTestId('results')).toBeVisible({ timeout: 8000 });
 
-      // Rematch: Alice (former host) opts in then withdraws; Bob and Charlie opt in (already Ready -> Start rematch)
+      // Rematch: Alice (former host) opts in then withdraws; Bob and Charlie opt in and freshly mark Ready
       await p1.getByRole('button', { name: 'Opt in to rematch' }).click();
       await p1.getByRole('button', { name: 'Withdraw rematch' }).click();
 
       await p2.getByRole('button', { name: 'Opt in to rematch' }).click();
       await p3.getByRole('button', { name: 'Opt in to rematch' }).click();
+      // Opt-in alone must not enable Start rematch without fresh readiness
+      await expect(p1.getByRole('button', { name: 'Start rematch' })).toBeDisabled();
+      await expect(p2.getByRole('button', { name: 'Start rematch' })).toHaveCount(0);
+      await p2.getByRole('button', { name: 'Ready' }).click();
+      await p3.getByRole('button', { name: 'Ready' }).click();
 
       // Bob is now earliest eligible participant -> Start rematch button becomes enabled for Bob
       await expect(p2.getByRole('button', { name: 'Start rematch' })).toBeEnabled({ timeout: 5000 });
@@ -138,16 +138,12 @@ test.describe('R3 client & multiplayer completion', () => {
       await expect(p2.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
       await expect(p2.getByTestId('draw-count')).toHaveText('Deck: 44');
 
-      // Complete Match 2
-      await p2.getByRole('button', { name: 'Draw' }).click();
-      await p2.getByRole('button', { name: 'Discard drawn' }).click();
+      // Complete Match 2 (Bob calls Kabbo pre-draw; Charlie completes final turn)
       await p2.getByRole('button', { name: 'Call Kabbo' }).click();
-      await p2.getByRole('button', { name: 'End turn' }).click();
 
       await expect(p3.getByRole('button', { name: 'Draw' })).toBeEnabled({ timeout: 5000 });
       await p3.getByRole('button', { name: 'Draw' }).click();
       await p3.getByRole('button', { name: 'Discard drawn' }).click();
-      await p3.getByRole('button', { name: 'End turn' }).click();
 
       await expect(p2.getByTestId('results')).toBeVisible({ timeout: 8000 });
       await expect(p3.getByTestId('results')).toBeVisible({ timeout: 8000 });

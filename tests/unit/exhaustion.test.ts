@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { apply, createInitialLobbyState } from '../../server/src/domain/kabboEngine.js';
+import { assertCardConservation } from '../../server/src/domain/cards.js';
 import { DEFAULT_GAME_CONFIG } from '@kabbo/shared';
 
 describe('deck exhaustion under contention', () => {
@@ -121,8 +122,9 @@ describe('deck exhaustion under contention', () => {
     expect(afterPenalty.penaltyDealt).toBe(true);
     expect(afterPenalty.state.discardPile[afterPenalty.state.discardPile.length - 1]!.id).toBe(physicalTop.id);
     expect(afterPenalty.state.opportunity?.discardId).toBe(origOpp.discardId);
+    expect(afterPenalty.state.opportunity?.status).toBe('CLAIMED_OPEN');
 
-    // Normal draw also recycles keeping physicalTop
+    // Normal draw also recycles keeping physicalTop and closes opportunity
     const s2 = apply(afterPenalty.state, { type: 'END_TURN', playerId: 'p1' }, 500, () => 0).state;
     const s2Recycled = {
       ...s2,
@@ -132,6 +134,8 @@ describe('deck exhaustion under contention', () => {
     const afterDraw = apply(s2Recycled, { type: 'DRAW', playerId: 'p2' }, 2100, () => 0);
     expect(afterDraw.accepted).toBe(true);
     expect(afterDraw.state.discardPile[afterDraw.state.discardPile.length - 1]!.id).toBe(physicalTop.id);
+    expect(afterDraw.state.opportunity?.status).toBe('EXPIRED');
+    assertCardConservation(afterDraw.state);
   });
 
   it('maintains 52-card conservation across all 2-6 player counts and interacting transitions', () => {
@@ -151,6 +155,7 @@ describe('deck exhaustion under contention', () => {
         const cur = s.currentTurnPlayerId!;
         t += 1600;
         s = apply(s, { type: 'DRAW', playerId: cur }, t, () => 0).state;
+        assertCardConservation(s);
         if (s.phase === 'ENDED') break;
         t += 100;
         if (s.pendingDraw && s.pendingDraw.card.rank >= 11) {
@@ -175,6 +180,13 @@ describe('deck exhaustion under contention', () => {
         } else {
           s = apply(s, { type: 'DISCARD_DRAWN', playerId: cur }, t, () => 0).state;
         }
+        assertCardConservation(s);
+        for (const p of s.players) {
+          const indices = p.slots.map((sl) => sl.slotIndex);
+          for (let k = 1; k < indices.length; k++) {
+            expect(indices[k]!).toBeGreaterThan(indices[k - 1]!);
+          }
+        }
         t += 100;
         s = apply(s, { type: 'END_TURN', playerId: cur }, t, () => 0).state;
       }
@@ -182,6 +194,7 @@ describe('deck exhaustion under contention', () => {
       if (count >= 3 && s.phase === 'PLAYING') {
         t += 100;
         s = apply(s, { type: 'LEAVE_ROOM', playerId: `p${count}` }, t, () => 0).state;
+        assertCardConservation(s);
       }
       expect(s.players).toHaveLength(count);
     }

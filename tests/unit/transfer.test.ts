@@ -213,4 +213,97 @@ describe('mandatory transfers', () => {
     expect(settled.players[0]!.slots[0]!.card).toBeNull();
     expect(settled.players[1]!.slots[0]!.card).not.toBeNull();
   });
+
+  it('1A/1B: settles automatic gift at 10400 after C leaves at 2000, and handles simultaneous transfer+grace ties for one or unrelated endpoints', () => {
+    function indScore(slots: ReadonlyArray<{ card: { suit: string; rank: number } | null }>) {
+      return slots.reduce((sum, sl) => {
+        if (!sl.card) return sum;
+        if (sl.card.rank === 1) return sum - 1;
+        if (sl.card.rank === 13 && sl.card.suit === 'hearts') return sum;
+        return sum + Math.min(10, sl.card.rank);
+      }, 0);
+    }
+
+    function setupBurst(count: number) {
+      let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+      for (const id of ['p1', 'p2', 'p3'].slice(0, count)) {
+        s = apply(s, { type: 'JOIN_LOBBY', playerId: id, nickname: id }, 0, () => 0).state;
+        s = apply(s, { type: 'SET_CONNECTED', playerId: id, connected: true }, 0, () => 0).state;
+        s = apply(s, { type: 'SET_READY', playerId: id, ready: true }, 0, () => 0).state;
+      }
+      s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 0, () => 0).state;
+      for (const id of ['p1', 'p2', 'p3'].slice(0, count)) {
+        s = apply(s, { type: 'PEEK_DONE', playerId: id }, 0, () => 0).state;
+      }
+      s = apply(s, { type: 'CALL_KABBO', playerId: 'p1' }, 0, () => 0).state;
+      const targetRank = s.players[1]!.slots[0]!.card!.rank;
+      const matchIdx = s.drawPile.findIndex((c) => c.rank === targetRank);
+      const nextDraw = [...s.drawPile];
+      [nextDraw[matchIdx], nextDraw[nextDraw.length - 1]] = [nextDraw[nextDraw.length - 1]!, nextDraw[matchIdx]!];
+      s = { ...s, drawPile: nextDraw };
+      s = apply(s, { type: 'DRAW', playerId: 'p2' }, 100, () => 0).state;
+      s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p2' }, 200, () => 0).state;
+      s = apply(s, { type: 'END_TURN', playerId: 'p2' }, 300, () => 0).state;
+      return apply(
+        s,
+        { type: 'BURST_ATTEMPT', playerId: 'p1', discardId: s.opportunity!.discardId, targetPlayerId: 'p2', slotIndex: 0 },
+        400,
+        () => 0,
+      ).state;
+    }
+
+    // 1A automatic settlement at 10400 after C leaves at 2000
+    {
+      let s = setupBurst(3);
+      s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p3' }, 2000, () => 0).state;
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.finalBurstDeadlineMs).toBe(5000);
+      expect(s.pendingTransfer?.deadlineMs).toBe(10400);
+
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 5000, () => 0).state;
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.opportunity?.status).toBe('EXPIRED');
+      expect(s.results).toBeNull();
+
+      const giftCard = s.players[0]!.slots[0]!.card!;
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 10400, () => 0).state;
+      expect(s.phase).toBe('ENDED');
+      expect(s.pendingTransfer).toBeNull();
+      expect(s.players[0]!.slots[0]!.card).toBeNull();
+      expect(s.players[1]!.slots[0]!.card).toEqual(giftCard);
+      expect(s.results?.players.find((p) => p.playerId === 'p1')?.score).toBe(indScore(s.players[0]!.slots));
+      expect(s.results?.players.find((p) => p.playerId === 'p2')?.score).toBe(indScore(s.players[1]!.slots));
+    }
+
+    // 1B transfer + grace tie for giver (p1) -> p2 wins by FORFEIT
+    {
+      let s = setupBurst(2);
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 3300, () => 0).state;
+      s = {
+        ...s,
+        players: s.players.map((p) => (p.id === 'p1' ? { ...p, connected: false, graceDeadlineMs: 10400 } : p)),
+      };
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 10400, () => 0).state;
+      expect(s.phase).toBe('ENDED');
+      expect(s.results?.outcome).toBe('FORFEIT');
+      expect(s.results?.winners).toEqual(['p2']);
+    }
+
+    // 1B transfer + grace tie for unrelated seat (p3) in 3-player -> gift settles, p3 excluded + auto-discarded, FINAL_BURST_WAIT until 13400, then p1 & p2 scored normally
+    {
+      let s = setupBurst(3);
+      s = {
+        ...s,
+        players: s.players.map((p) => (p.id === 'p3' ? { ...p, connected: false, graceDeadlineMs: 10400 } : p)),
+      };
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 10400, () => 0).state;
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.pendingTransfer).toBeNull();
+      expect(s.players.find((p) => p.id === 'p3')?.abandoned).toBe(true);
+      expect(s.finalBurstDeadlineMs).toBe(13400);
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 13400, () => 0).state;
+      expect(s.phase).toBe('ENDED');
+      expect(s.results?.players.map((p) => p.playerId).sort()).toEqual(['p1', 'p2']);
+    }
+  });
 });

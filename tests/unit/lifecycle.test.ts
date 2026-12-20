@@ -57,4 +57,67 @@ describe('M6 lifecycle: disconnect, grace, abandonment, host migration, and rema
     expect(forfeit.results?.outcome).toBe('FORFEIT');
     expect(forfeit.results?.winners).toEqual(['p3']);
   });
+
+  it('1C: handles King inspect + stale burst + target leave, and abandonment during exhaustion auto-draw', () => {
+    const s0 = setupPlaying(3);
+    // p1 draws and discards
+    let s = apply(s0, { type: 'DRAW', playerId: 'p1' }, 1600, () => 0).state;
+    s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p1' }, 1610, () => 0).state;
+    s = apply(s, { type: 'END_TURN', playerId: 'p1' }, 1620, () => 0).state;
+
+    // p2 draws a King (rank 13) -> expires opportunity -> USE_POWER -> POWER_INSPECT p1 slot 0
+    const kingIdx = s.drawPile.findIndex((c) => c.rank === 13);
+    const nextDraw = [...s.drawPile];
+    [nextDraw[kingIdx], nextDraw[nextDraw.length - 1]] = [nextDraw[nextDraw.length - 1]!, nextDraw[kingIdx]!];
+    s = { ...s, drawPile: nextDraw };
+    s = apply(s, { type: 'DRAW', playerId: 'p2' }, 3200, () => 0).state;
+    expect(s.opportunity?.status).toBe('EXPIRED');
+    s = apply(s, { type: 'USE_POWER', playerId: 'p2' }, 3210, () => 0).state;
+    s = apply(
+      s,
+      { type: 'POWER_INSPECT', playerId: 'p2', targetPlayerId: 'p1', slotIndex: 0, inspectionId: 'k1' },
+      3220,
+      () => 0,
+    ).state;
+    expect(s.pendingPower?.stage).toBe('KING_DECISION');
+
+    // p3 tries stale burst against inspected target -> EXPIRED_OPPORTUNITY, decision intact
+    const staleBurst = apply(
+      s,
+      { type: 'BURST_ATTEMPT', playerId: 'p3', discardId: s.opportunity!.discardId, targetPlayerId: 'p1', slotIndex: 0 },
+      3221,
+      () => 0,
+    );
+    expect(staleBurst.accepted).toBe(false);
+    expect(staleBurst.reason).toBe('EXPIRED_OPPORTUNITY');
+    expect(staleBurst.state.pendingPower?.stage).toBe('KING_DECISION');
+
+    // Target p1 leaves -> grant revoked, King auto-skipped, 1 public King discard
+    const afterLeave = apply(staleBurst.state, { type: 'LEAVE_ROOM', playerId: 'p1' }, 3230, () => 0).state;
+    expect(afterLeave.pendingPower).toBeNull();
+    expect(afterLeave.activeInspections).toEqual([]);
+    expect(afterLeave.discardPile[afterLeave.discardPile.length - 1]?.rank).toBe(13);
+
+    // Exhaustion during active undrawn departure -> ENDED cleanly
+    let ex = setupPlaying(3);
+    // Give p3 39 extra slots so drawPile is 0 and discardPile is 1 (4*3 + 1 + 39 = 52)
+    const firstDiscard = ex.drawPile[0]!;
+    const extraCards = ex.drawPile.slice(1);
+    ex = {
+      ...ex,
+      drawPile: [],
+      discardPile: [firstDiscard],
+      players: ex.players.map((p) =>
+        p.id === 'p3'
+          ? {
+              ...p,
+              slots: [...p.slots, ...extraCards.map((c, idx) => ({ slotIndex: 4 + idx, card: c }))],
+            }
+          : p,
+      ),
+    };
+    const afterExhaustLeave = apply(ex, { type: 'LEAVE_ROOM', playerId: 'p1' }, 2000, () => 0).state;
+    expect(afterExhaustLeave.phase).toBe('ENDED');
+    expect(afterExhaustLeave.results).not.toBeNull();
+  });
 });

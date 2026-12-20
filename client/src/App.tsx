@@ -50,27 +50,47 @@ export const App: React.FC = () => {
   const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,
   );
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [clockSynced, setClockSynced] = useState<boolean>(false);
+  const [perfNowMs, setPerfNowMs] = useState<number>(() => performance.now());
   const connRef = useRef<KabboClientConnection | null>(null);
   const activeSessionRef = useRef<RoomSession | null>(null);
-  const serverClockRef = useRef<{ serverNowMs: number; receivedAtMs: number } | null>(null);
+  const serverClockRef = useRef<{ offsetUpperMs: number; offsetLowerMs: number } | null>(null);
+
+  const measureClockSync = async (conn: KabboClientConnection) => {
+    const t0 = performance.now();
+    const res = await conn.syncClock();
+    const t1 = performance.now();
+    if (!res || connRef.current !== conn) return;
+    serverClockRef.current = {
+      offsetUpperMs: res.serverNowMs - t0,
+      offsetLowerMs: res.serverNowMs - t1,
+    };
+    setPerfNowMs(t1);
+    setClockSynced(true);
+  };
 
   const connectWithSession = (session: RoomSession) => {
     saveRoomSession(session);
     activeSessionRef.current = session;
+    setClockSynced(false);
     const conn = new KabboClientConnection();
     connRef.current = conn;
     conn.connect(session, {
       onConnectionChange: (connected) => {
         setIsConnected(connected);
+        if (connected) {
+          void measureClockSync(conn);
+        } else {
+          setClockSynced(false);
+        }
       },
       onState: (incoming) => {
-        serverClockRef.current = { serverNowMs: incoming.serverNowMs, receivedAtMs: Date.now() };
         setState((prev) => reconcileState(prev, incoming));
       },
       onKicked: (reason) => {
         clearRoomSession(session.roomCode);
         activeSessionRef.current = null;
+        setClockSynced(false);
         setError(`Disconnected: ${reason}`);
         setState(null);
         setFeedback(null);
@@ -79,6 +99,7 @@ export const App: React.FC = () => {
         if (reason === 'UNAUTHORIZED') {
           clearRoomSession(session.roomCode);
           activeSessionRef.current = null;
+          setClockSynced(false);
           conn.disconnect();
           setError('Session expired or invalid');
           setState(null);
@@ -94,13 +115,30 @@ export const App: React.FC = () => {
     }
 
     const onVisibilityChange = () => {
-      setIsTabHidden(document.visibilityState === 'hidden');
+      const hidden = document.visibilityState === 'hidden';
+      setIsTabHidden(hidden);
+      setClockSynced(false);
+      if (!hidden && connRef.current?.isConnected()) {
+        const conn = connRef.current;
+        const t0 = performance.now();
+        void conn.resync().then((fresh) => {
+          const t1 = performance.now();
+          if (!fresh || connRef.current !== conn) return;
+          serverClockRef.current = {
+            offsetUpperMs: fresh.serverNowMs - t0,
+            offsetLowerMs: fresh.serverNowMs - t1,
+          };
+          setState((prev) => reconcileState(prev, fresh));
+          setPerfNowMs(t1);
+          setClockSynced(true);
+        });
+      }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     const id = setInterval(() => {
-      setNowMs((prev) => {
-        const cur = Date.now();
+      setPerfNowMs((prev) => {
+        const cur = performance.now();
         return cur - prev >= 250 ? cur : prev;
       });
     }, 250);
@@ -111,10 +149,31 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const estimatedServerNowMs = serverClockRef.current
-    ? serverClockRef.current.serverNowMs +
-      Math.max(0, nowMs - serverClockRef.current.receivedAtMs)
-    : nowMs;
+  const estimatedServerUpperMs = serverClockRef.current
+    ? perfNowMs + serverClockRef.current.offsetUpperMs
+    : Date.now();
+  const estimatedServerLowerMs = serverClockRef.current
+    ? perfNowMs + serverClockRef.current.offsetLowerMs
+    : 0;
+
+  useEffect(() => {
+    if (!state || !isConnected || isTabHidden || !clockSynced || !serverClockRef.current) {
+      return;
+    }
+    const active = state.activeInspections.filter(
+      (insp) => perfNowMs + serverClockRef.current!.offsetUpperMs < insp.expiresAtMs,
+    );
+    if (active.length === 0) return;
+    const earliestExpiry = Math.min(...active.map((i) => i.expiresAtMs));
+    const delayMs = Math.max(
+      0,
+      earliestExpiry - (performance.now() + serverClockRef.current.offsetUpperMs),
+    );
+    const timer = setTimeout(() => {
+      setPerfNowMs(performance.now());
+    }, delayMs + 1);
+    return () => clearTimeout(timer);
+  }, [state, isConnected, isTabHidden, clockSynced, perfNowMs]);
 
   const handleCreateRoom = async (nickname: string) => {
     setError(null);
@@ -157,7 +216,9 @@ export const App: React.FC = () => {
     const turnId = TURN_SCOPED_VERBS.has(action.type)
       ? (overrideScope?.turnId ?? state.turnId)
       : undefined;
-    void connRef.current.sendAction(matchId, action, turnId).then((ack) => {
+    const conn = connRef.current;
+    void conn.sendAction(matchId, action, turnId).then((ack) => {
+      if (!ack || connRef.current !== conn) return;
       const msg = formatAckFeedback(ack);
       if (msg) {
         setFeedback(msg);
@@ -168,10 +229,16 @@ export const App: React.FC = () => {
   };
 
   const handleLeaveRoom = async () => {
-    if (!state || !connRef.current) return;
+    const conn = connRef.current;
+    if (!state || !conn?.isConnected()) return;
     const code = state.roomCode;
-    await connRef.current.sendAction(state.matchId, { type: 'LEAVE_ROOM' });
-    connRef.current.disconnect();
+    const ack = await conn.sendAction(state.matchId, { type: 'LEAVE_ROOM' });
+    if (connRef.current !== conn || !activeSessionRef.current) return;
+    if (!ack?.accepted) {
+      setFeedback(ack ? formatAckFeedback(ack) : 'Leave was not confirmed. Please try again.');
+      return;
+    }
+    conn.disconnect();
     clearRoomSession(code);
     activeSessionRef.current = null;
     setState(null);
@@ -227,7 +294,7 @@ export const App: React.FC = () => {
     !state.myPendingDraw &&
     !state.myPendingPower &&
     state.postActionDeadlineMs === null &&
-    (state.preDrawLockUntilMs === null || estimatedServerNowMs >= state.preDrawLockUntilMs);
+    (state.preDrawLockUntilMs === null || estimatedServerLowerMs >= state.preDrawLockUntilMs);
 
   const canCallKabbo =
     !transferPending &&
@@ -238,7 +305,7 @@ export const App: React.FC = () => {
     !state.myPendingPower &&
     (state.postActionDeadlineMs !== null ||
       state.preDrawLockUntilMs === null ||
-      estimatedServerNowMs >= state.preDrawLockUntilMs);
+      estimatedServerLowerMs >= state.preDrawLockUntilMs);
 
   const canEndTurn =
     !transferPending &&
@@ -255,12 +322,50 @@ export const App: React.FC = () => {
       (state.myPendingDraw.rank === 11 && meHasCards));
 
   const visibleInspections =
-    !isConnected || isTabHidden
+    !isConnected || isTabHidden || !clockSynced
       ? []
-      : state.activeInspections.filter((insp) => estimatedServerNowMs < insp.expiresAtMs);
+      : state.activeInspections.filter((insp) => estimatedServerUpperMs < insp.expiresAtMs);
 
   const visiblePendingDraw =
-    !isConnected || isTabHidden ? null : state.myPendingDraw;
+    !isConnected || isTabHidden || !clockSynced ? null : state.myPendingDraw;
+
+  const gestureMode = (() => {
+    if (state.pendingTransfer?.giverId === state.viewerId) {
+      return `M${state.matchId}:TRANSFER:${state.pendingTransfer.transferId}`;
+    }
+    if (transferPending && state.opportunity?.status !== 'CLAIMED_OPEN') {
+      return `M${state.matchId}:NONE`;
+    }
+    if (state.myPendingPower) {
+      return `M${state.matchId}:POWER:${state.turnId}:${state.myPendingPower.stage}`;
+    }
+    if (state.phase === 'INITIAL_PEEK' && !me?.peekDone) {
+      return `M${state.matchId}:PEEK`;
+    }
+    if (isMyTurn && state.myPendingDraw) {
+      return `M${state.matchId}:EXCHANGE:${state.turnId}`;
+    }
+    if (
+      meHasCards &&
+      state.opportunity &&
+      (state.opportunity.status === 'UNCLAIMED' || state.opportunity.status === 'CLAIMED_OPEN')
+    ) {
+      return `M${state.matchId}:BURST:${state.opportunity.discardId}`;
+    }
+    return `M${state.matchId}:NONE`;
+  })();
+  const gestureScopeKey = `${isConnected}:${connRef.current?.getBindingGeneration()}:${gestureMode}`;
+
+  const claimedVacancy =
+    meHasCards &&
+    state.pendingTransfer &&
+    state.opportunity?.status === 'CLAIMED_OPEN' &&
+    !isTransferGiver
+      ? {
+          playerId: state.pendingTransfer.receiverId,
+          slotIndex: state.pendingTransfer.targetSlotIndex,
+        }
+      : null;
 
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
     const scope = { matchId: state.matchId, turnId: state.turnId };
@@ -279,7 +384,7 @@ export const App: React.FC = () => {
       if (
         meHasCards &&
         state.opportunity &&
-        (state.opportunity.status === 'UNCLAIMED' || state.opportunity.status === 'CLAIMED_OPEN')
+        state.opportunity.status === 'CLAIMED_OPEN'
       ) {
         sendAction(
           {
@@ -492,6 +597,8 @@ export const App: React.FC = () => {
         {...(state.currentTurnPlayerId
           ? { activePlayerId: state.currentTurnPlayerId }
           : {})}
+        gestureScopeKey={gestureScopeKey}
+        claimedVacancy={claimedVacancy}
         onSelectSlot={handleSlotSelect}
       />
     </div>

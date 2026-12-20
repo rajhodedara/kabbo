@@ -1,9 +1,15 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
-import { LIMITS, type ActionAck } from '@kabbo/shared';
+import {
+  LIMITS,
+  type ActionAck,
+  type ProjectedGameState,
+  type PublicEvent,
+} from '@kabbo/shared';
 import type { RoomManager } from '../application/roomManager.js';
 import {
   actionEnvelopeSchema,
+  isOriginAllowed,
   SlidingWindowLimiter,
   socketAuthSchema,
 } from './validation.js';
@@ -15,10 +21,14 @@ export function attachSocketGateway(
 ) {
   const io = new SocketIOServer(httpServer, {
     maxHttpBufferSize: LIMITS.maxPayloadBytes,
-    ...(options.allowedOrigins ? { cors: { origin: options.allowedOrigins } } : {}),
+    cors: {
+      origin: (_origin, callback) => {
+        callback(null, true);
+      },
+    },
     allowRequest: (req, callback) => {
       const origin = req.headers.origin;
-      if (origin && options.allowedOrigins && !options.allowedOrigins.includes(origin)) {
+      if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
         callback('FORBIDDEN_ORIGIN', false);
         return;
       }
@@ -27,9 +37,20 @@ export function attachSocketGateway(
     // connectionStateRecovery intentionally disabled: reauthenticate and project afresh
   });
 
+  // Enforce origin policy on all WebSocket upgrades, including existing-session polling upgrades
+  httpServer.prependListener('upgrade', (req, socket) => {
+    const origin = req.headers.origin;
+    if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+    }
+  });
+
   const actionLimiter = new SlidingWindowLimiter(LIMITS.actionsPerSecondPerSeat, 1000);
+  const syncLimiter = new SlidingWindowLimiter(LIMITS.actionsPerSecondPerSeat, 1000);
   const now = options.now ?? (() => Date.now());
   const socketsByPlayer = new Map<string, Socket>();
+  const socketsById = new Map<string, Socket>();
 
   io.use((socket, next) => {
     const parsed = socketAuthSchema.safeParse(socket.handshake.auth);
@@ -52,16 +73,32 @@ export function attachSocketGateway(
       ReturnType<RoomManager['authenticate']>
     >['entry']['controller'];
 
+    socket.on('disconnect', () => {
+      socketsById.delete(socket.id);
+      if (socketsByPlayer.get(playerId)?.id === socket.id) {
+        socketsByPlayer.delete(playerId);
+      }
+      void controller.unbindSocket(socket.id).catch(() => {});
+    });
+
     try {
-      socketsByPlayer.set(playerId, socket);
+      socketsById.set(socket.id, socket);
       const snapshot = await controller.bindSocket(playerId, socket.id);
-      if (!socket.connected) return;
+      if (!socket.connected) {
+        socketsById.delete(socket.id);
+        return;
+      }
+      if (socketsByPlayer.get(playerId)?.id !== socket.id) {
+        socket.disconnect(true);
+        return;
+      }
       socket.emit('bind', {
         playerId,
         nextActionSeq: controller.getNextActionSeq(playerId),
         state: snapshot,
       });
     } catch {
+      socketsById.delete(socket.id);
       if (socketsByPlayer.get(playerId)?.id === socket.id) {
         socketsByPlayer.delete(playerId);
       }
@@ -84,12 +121,7 @@ export function attachSocketGateway(
       }
 
       const duplicateAck = controller.peekDuplicate(socket.id, parsed.data);
-      if (duplicateAck) {
-        reply(duplicateAck);
-        return;
-      }
-
-      if (!actionLimiter.allow(playerId, now())) {
+      if (!duplicateAck && !actionLimiter.allow(playerId, now())) {
         reply({
           requestId: parsed.data.requestId,
           matchId: parsed.data.matchId,
@@ -114,23 +146,50 @@ export function attachSocketGateway(
       }
     });
 
-    socket.on('disconnect', () => {
-      if (socketsByPlayer.get(playerId)?.id === socket.id) {
-        socketsByPlayer.delete(playerId);
+    const canSync = () => socketsByPlayer.get(playerId)?.id === socket.id &&
+      syncLimiter.allow(playerId, now());
+    socket.on('clock_sync', (ack?: (res: { serverNowMs: number } | null) => void) => {
+      if (typeof ack === 'function') {
+        ack(canSync() ? { serverNowMs: now() } : null);
       }
-      void controller.unbindSocket(socket.id);
     });
+
+    socket.on('resync', (ack?: (res: { state: ProjectedGameState } | null) => void) => {
+      if (typeof ack !== 'function') return;
+      if (!canSync()) {
+        ack(null);
+        return;
+      }
+      try {
+        ack({ state: controller.getSnapshot(playerId) });
+      } catch {
+        ack(null);
+      }
+    });
+
   });
 
   return {
     io,
-    emitState: (_roomCode: string, playerId: string, state: unknown, events: unknown[]) => {
+    emitState: (
+      _roomCode: string,
+      playerId: string,
+      state: ProjectedGameState,
+      events: PublicEvent[],
+    ) => {
       const sock = socketsByPlayer.get(playerId);
       if (sock) {
         sock.emit('state', { state, events });
       }
     },
+    bindCommitted: (_roomCode: string, playerId: string, socketId: string) => {
+      const sock = socketsById.get(socketId);
+      if (sock && sock.connected) {
+        socketsByPlayer.set(playerId, sock);
+      }
+    },
     kickSocket: (socketId: string, reason: string) => {
+      socketsById.delete(socketId);
       const sock = io.sockets.sockets.get(socketId);
       if (sock) {
         const pid = sock.data.playerId as string | undefined;
@@ -143,6 +202,7 @@ export function attachSocketGateway(
     },
     revokePlayer: (playerId: string, reason: string) => {
       actionLimiter.delete(playerId);
+      syncLimiter.delete(playerId);
       const sock = socketsByPlayer.get(playerId);
       if (sock) {
         socketsByPlayer.delete(playerId);

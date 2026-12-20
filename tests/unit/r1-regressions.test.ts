@@ -374,4 +374,235 @@ describe('R1 domain correctness regressions', () => {
       ctrl.dispose();
     });
   });
+
+  describe('1A/1B/1C: full action settlement before scoring or exposing hands', () => {
+    function independentCardValue(card: { suit: string; rank: number }): number {
+      if (card.rank === 1) return -1;
+      if (card.rank === 13 && card.suit === 'hearts') return 0;
+      if (card.rank >= 10) return 10;
+      return card.rank;
+    }
+
+    function independentTotal(slots: ReadonlyArray<{ card: { suit: string; rank: number } | null }>): number {
+      return slots.reduce((sum, sl) => sum + (sl.card ? independentCardValue(sl.card) : 0), 0);
+    }
+
+    function setup1ABurstFixture(count: number) {
+      let s = setupPlaying(count, 0);
+      s = apply(s, { type: 'CALL_KABBO', playerId: 'p1' }, 0, () => 0).state;
+      // Swap first draw-pile card matching p2's slot 0 rank with draw-pile top
+      const targetRank = s.players[1]!.slots[0]!.card!.rank;
+      const matchIdx = s.drawPile.findIndex((c) => c.rank === targetRank);
+      expect(matchIdx).toBeGreaterThanOrEqual(0);
+      const nextDraw = [...s.drawPile];
+      const topIdx = nextDraw.length - 1;
+      [nextDraw[matchIdx], nextDraw[topIdx]] = [nextDraw[topIdx]!, nextDraw[matchIdx]!];
+      s = { ...s, drawPile: nextDraw };
+
+      s = apply(s, { type: 'DRAW', playerId: 'p2' }, 100, () => 0).state;
+      s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p2' }, 200, () => 0).state;
+      s = apply(s, { type: 'END_TURN', playerId: 'p2' }, 300, () => 0).state;
+      const opp = s.opportunity!;
+      const burst = apply(
+        s,
+        { type: 'BURST_ATTEMPT', playerId: 'p1', discardId: opp.discardId, targetPlayerId: 'p2', slotIndex: 0 },
+        400,
+        () => 0,
+      );
+      expect(burst.accepted).toBe(true);
+      expect(burst.state.pendingTransfer).not.toBeNull();
+      return burst.state;
+    }
+
+    it('1A: last final actor C leaving at 2000 during A->B gift completes C timeout discard, holds FINAL_BURST_WAIT, and scores only after gift + window settle', () => {
+      let s = setup1ABurstFixture(3);
+      expect(s.currentTurnPlayerId).toBe('p3');
+      expect(s.pendingDraw).toBeNull();
+
+      // C leaves at 2000 (after lock 1700), while p1->p2 gift (due 10400) is pending
+      const afterCLeave = apply(s, { type: 'LEAVE_ROOM', playerId: 'p3' }, 2000, () => 0);
+      expect(afterCLeave.accepted).toBe(true);
+      s = afterCLeave.state;
+
+      // C forfeited, lost access, but match MUST NOT be ENDED or reveal hands while gift & final window remain
+      expect(s.players.find((p) => p.id === 'p3')?.abandoned).toBe(true);
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.results).toBeNull();
+      expect(projectStateForPlayer(s, 'p1', 2000).results).toBeNull();
+      expect(projectStateForPlayer(s, 'p2', 2000).results).toBeNull();
+      expect(s.pendingTransfer).not.toBeNull();
+      expect(s.finalBurstDeadlineMs).toBe(5000);
+
+      // C's leave must not be able to act afterwards
+      const cRetry = apply(s, { type: 'DRAW', playerId: 'p3' }, 2100, () => 0);
+      expect(cRetry.accepted).toBe(false);
+
+      // p1 chooses slot 0 for gift at 2500 -> gift moves, still in FINAL_BURST_WAIT until 5000
+      const giftCard = s.players[0]!.slots[0]!.card!;
+      const afterGift = apply(
+        s,
+        { type: 'TRANSFER_CARD', playerId: 'p1', transferId: s.pendingTransfer!.transferId, slotIndex: 0 },
+        2500,
+        () => 0,
+      );
+      expect(afterGift.accepted).toBe(true);
+      s = afterGift.state;
+      expect(s.pendingTransfer).toBeNull();
+      expect(s.players[0]!.slots[0]!.card).toBeNull();
+      expect(s.players[1]!.slots[0]!.card).toEqual(giftCard);
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.results).toBeNull();
+
+      // Advance to 5000 -> ENDED with independently computed scores
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 5000, () => 0).state;
+      expect(s.phase).toBe('ENDED');
+      const expectedP1 = independentTotal(s.players[0]!.slots);
+      const expectedP2 = independentTotal(s.players[1]!.slots);
+      expect(s.results?.players.find((p) => p.playerId === 'p1')?.score).toBe(expectedP1);
+      expect(s.results?.players.find((p) => p.playerId === 'p2')?.score).toBe(expectedP2);
+    });
+
+    it('preserves the first gift when a departing turn creates a new burst opportunity', () => {
+      const before = setup1ABurstFixture(3);
+      const after = apply(before, { type: 'LEAVE_ROOM', playerId: 'p3' }, 2000, () => 0).state;
+      const opportunity = after.opportunity!;
+      const target = after.players[0]!.slots[0]!;
+      expect(target.card).not.toBeNull();
+      // Guarantee a matching rank by permuting existing cards.
+      const match = after.drawPile.findIndex((card) => card.rank === opportunity.card.rank);
+      expect(match).toBeGreaterThanOrEqual(0);
+      const candidate = after.drawPile[match]!;
+      const fixture = {
+        ...after,
+        drawPile: after.drawPile.map((card, i) => i === match ? target.card! : card),
+        players: after.players.map((player, i) => i === 0 ? {
+          ...player,
+          slots: player.slots.map((slot) => slot.slotIndex === 0 ? { ...slot, card: candidate } : slot),
+        } : player),
+      };
+      const result = apply(fixture, {
+        type: 'BURST_ATTEMPT',
+        playerId: 'p2',
+        discardId: opportunity.discardId,
+        targetPlayerId: 'p1',
+        slotIndex: 0,
+      }, 2100, () => 0);
+      expect(result.reason).toBe('TRANSFER_PENDING');
+      expect(result.state).toEqual(fixture);
+    });
+
+    it('scores only survivors when the departing active player cannot draw', () => {
+      const before = setupPlaying(2, 0);
+      const fixture = {
+        ...before,
+        drawPile: [],
+        players: before.players.map((player, i) => i === 1 ? {
+          ...player,
+          slots: [...player.slots, ...before.drawPile.map((card, index) => ({ slotIndex: index + 4, card }))],
+        } : player),
+      };
+      const result = apply(fixture, { type: 'LEAVE_ROOM', playerId: 'p1' }, 100, () => 0);
+      expect(result.state.phase).toBe('ENDED');
+      expect(result.state.results?.outcome).toBe('FORFEIT');
+      expect(result.state.results?.winners).toEqual(['p2']);
+      expect(result.state.results?.players.map((player) => player.playerId)).toEqual(['p2']);
+    });
+
+    it('1A: C leaving at 500 during pre-draw lock without burst still completes timeout draw/discard and full FINAL_BURST_WAIT', () => {
+      let s = setupPlaying(3, 0);
+      s = apply(s, { type: 'CALL_KABBO', playerId: 'p1' }, 0, () => 0).state;
+      s = apply(s, { type: 'DRAW', playerId: 'p2' }, 100, () => 0).state;
+      s = apply(s, { type: 'DISCARD_DRAWN', playerId: 'p2' }, 200, () => 0).state;
+      s = apply(s, { type: 'END_TURN', playerId: 'p2' }, 300, () => 0).state;
+      expect(s.preDrawLockUntilMs).toBe(1700);
+
+      // Ordinary DRAW and pre-draw CALL remain blocked before lock expiry
+      expect(apply(s, { type: 'DRAW', playerId: 'p3' }, 1699, () => 0).accepted).toBe(false);
+      expect(apply(s, { type: 'CALL_KABBO', playerId: 'p3' }, 1699, () => 0).accepted).toBe(false);
+
+      // C leaves at 500 during lock
+      s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p3' }, 500, () => 0).state;
+      expect(s.phase).toBe('FINAL_BURST_WAIT');
+      expect(s.finalBurstDeadlineMs).toBe(3500);
+      expect(s.results).toBeNull();
+    });
+
+    it('1B: endpoint departure after final-window expiry settles gift before excluding leaver', () => {
+      // A leaves at 3500 -> B alone wins by FORFEIT with B actual score
+      {
+        let s = setup1ABurstFixture(2);
+        expect(apply(s, { type: 'BURST_ATTEMPT', playerId: 'p2', discardId: s.opportunity!.discardId, targetPlayerId: 'p2', slotIndex: 0 }, 3299, () => 0).reason).toBe('LATE');
+        s = apply(s, { type: 'ADVANCE_DEADLINES' }, 3300, () => 0).state;
+        expect(s.results).toBeNull();
+        expect(s.opportunity?.status).toBe('EXPIRED');
+
+        s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p1' }, 3500, () => 0).state;
+        expect(s.phase).toBe('ENDED');
+        expect(s.results?.outcome).toBe('FORFEIT');
+        expect(s.results?.winners).toEqual(['p2']);
+        expect(s.results?.players.map((p) => p.playerId)).toEqual(['p2']);
+        expect(s.results?.players[0]?.score).toBe(independentTotal(s.players[1]!.slots));
+      }
+
+      // B leaves at 3500 -> A alone wins by FORFEIT, B excluded from results
+      {
+        let s = setup1ABurstFixture(2);
+        s = apply(s, { type: 'ADVANCE_DEADLINES' }, 3300, () => 0).state;
+        s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p2' }, 3500, () => 0).state;
+        expect(s.phase).toBe('ENDED');
+        expect(s.results?.outcome).toBe('FORFEIT');
+        expect(s.results?.winners).toEqual(['p1']);
+        expect(s.results?.players.map((p) => p.playerId)).toEqual(['p1']);
+        expect(s.results?.players[0]?.score).toBe(independentTotal(s.players[0]!.slots));
+      }
+    });
+
+    it('1B: transfer timeout and grace expiry at exact same timestamp settle gift before batching departures', () => {
+      // Both A and B have grace expiring at exact transfer deadline (10400) -> NO_WINNER
+      let s = setup1ABurstFixture(2);
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 3300, () => 0).state;
+      // Set both players' graceDeadlineMs to 10400 (matching transfer deadline)
+      s = {
+        ...s,
+        players: s.players.map((p) => ({ ...p, connected: false, graceDeadlineMs: 10400 })),
+      };
+      s = apply(s, { type: 'ADVANCE_DEADLINES' }, 10400, () => 0).state;
+      expect(s.phase).toBe('ENDED');
+      expect(s.pendingTransfer).toBeNull();
+      expect(s.results?.outcome).toBe('NO_WINNER');
+      expect(s.results?.winners).toEqual([]);
+    });
+
+    it('1C: ENDED forfeit clears pendingDraw, myPendingDraw, activeInspections, peekDeadlineMs, and opportunity', () => {
+      // B leaves while A has pendingDraw
+      {
+        let s = setupPlaying(2, 0);
+        s = apply(s, { type: 'DRAW', playerId: 'p1' }, 10, () => 0).state;
+        s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p2' }, 20, () => 0).state;
+        expect(s.phase).toBe('ENDED');
+        expect(s.pendingDraw).toBeNull();
+        expect(s.opportunity).toBeNull();
+        const view = projectStateForPlayer(s, 'p1', 20);
+        expect(view.myPendingDraw).toBeNull();
+        expect(view.activeInspections).toEqual([]);
+      }
+
+      // B leaves during INITIAL_PEEK while A has live inspection
+      {
+        let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+        for (const p of ['p1', 'p2']) {
+          s = apply(s, { type: 'JOIN_LOBBY', playerId: p, nickname: p }, 0, () => 0).state;
+          s = apply(s, { type: 'SET_CONNECTED', playerId: p, connected: true }, 0, () => 0).state;
+          s = apply(s, { type: 'SET_READY', playerId: p, ready: true }, 0, () => 0).state;
+        }
+        s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 0, () => 0).state;
+        s = apply(s, { type: 'INSPECT_INITIAL', playerId: 'p1', slotIndex: 0, inspectionId: 'i1' }, 5, () => 0).state;
+        s = apply(s, { type: 'LEAVE_ROOM', playerId: 'p2' }, 10, () => 0).state;
+        expect(s.phase).toBe('ENDED');
+        expect(s.activeInspections).toEqual([]);
+        expect(s.peekDeadlineMs).toBeNull();
+        expect(projectStateForPlayer(s, 'p1', 10).activeInspections).toEqual([]);
+      }
+    });
+  });
 });

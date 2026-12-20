@@ -3,6 +3,7 @@ import { LIMITS } from '@kabbo/shared';
 import type { RoomManager } from '../application/roomManager.js';
 import {
   createRoomBodySchema,
+  isOriginAllowed,
   joinRoomBodySchema,
   SlidingWindowLimiter,
 } from './validation.js';
@@ -57,7 +58,7 @@ export function createHttpHandler(
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const origin = req.headers.origin;
-      if (origin && options.allowedOrigins && !options.allowedOrigins.includes(origin)) {
+      if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
         sendJson(res, 403, { error: 'FORBIDDEN_ORIGIN' });
         return;
       }

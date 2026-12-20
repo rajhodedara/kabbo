@@ -1,5 +1,5 @@
 import type { InternalGameState, Transition } from './model.js';
-import { computeMatchResults } from './scoring.js';
+import { endMatch } from './turns.js';
 
 function finalizeIfFinalBurstSettled(state: InternalGameState): InternalGameState {
   if (
@@ -7,11 +7,7 @@ function finalizeIfFinalBurstSettled(state: InternalGameState): InternalGameStat
     state.finalBurstDeadlineMs === null &&
     state.pendingTransfer === null
   ) {
-    return {
-      ...state,
-      phase: 'ENDED',
-      results: computeMatchResults(state.players, state.kabboCallerId),
-    };
+    return endMatch(state);
   }
   return state;
 }
@@ -96,15 +92,15 @@ export function settleTransferTimeout(
   const occupied = giver?.slots.filter((s) => s.card !== null) ?? [];
   if (occupied.length === 0) {
     const pauseDelta = Math.max(0, tr.deadlineMs - tr.pausedAtMs);
-    return finalizeIfFinalBurstSettled({
+    return {
       ...state,
       stateRevision: state.stateRevision + 1,
       turnDeadlineMs: state.turnDeadlineMs !== null ? state.turnDeadlineMs + pauseDelta : null,
       postActionDeadlineMs:
         state.postActionDeadlineMs !== null ? state.postActionDeadlineMs + pauseDelta : null,
       pendingTransfer: null,
-    });
+    };
   }
   const picked = occupied[randomInt(occupied.length)]!;
-  return finalizeIfFinalBurstSettled(applyTransfer(state, picked.slotIndex, tr.deadlineMs));
+  return applyTransfer(state, picked.slotIndex, tr.deadlineMs);
 }

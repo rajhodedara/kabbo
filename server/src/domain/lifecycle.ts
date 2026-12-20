@@ -1,8 +1,13 @@
 import { shuffleDeck } from './cards.js';
 import type { InternalCard, InternalGameState, Transition } from './model.js';
 import { completePowerDiscard } from './powers.js';
-import { computeMatchResults, scoreHand } from './scoring.js';
-import { advanceTurn, handleDiscardDrawn, handleDraw } from './turns.js';
+import { scoreHand } from './scoring.js';
+import {
+  advanceTurn,
+  endMatch,
+  forceDiscardPendingDraw,
+  forceTimeoutDrawAndDiscard,
+} from './turns.js';
 import { settleTransferTimeout } from './transfer.js';
 
 function reject(state: InternalGameState, reason: Transition['reason']): Transition {
@@ -60,7 +65,7 @@ export function handleSetConnected(
           connected,
           ...(needsHostElection ? { isHost: true } : {}),
           graceDeadlineMs:
-            !connected && state.phase !== 'ENDED' && !p.abandoned
+            !connected && !p.abandoned
               ? at + state.config.reconnectGraceDurationMs
               : null,
         }
@@ -105,6 +110,7 @@ export function abandonPlayers(
     );
   }
 
+  let drawExhausted = false;
   // Settle active turn obligations for departing active player using timeout rules
   if (
     next.phase !== 'ENDED' &&
@@ -113,32 +119,23 @@ export function abandonPlayers(
     departedSet.has(next.currentTurnPlayerId)
   ) {
     if (next.pendingDraw && departedSet.has(next.pendingDraw.playerId)) {
-      next = handleDiscardDrawn(
+      next = forceDiscardPendingDraw(
         next,
         next.pendingDraw.playerId,
         at,
         `disc-${next.stateRevision + 1}`,
-      ).state;
+      );
     } else if (next.pendingPower && departedSet.has(next.pendingPower.playerId)) {
       next = completePowerDiscard(next, at, `disc-${next.stateRevision + 1}`);
     } else if (
       (next.phase === 'PLAYING' || next.phase === 'FINAL_ROUND') &&
       next.pendingDraw === null &&
       next.pendingPower === null &&
-      next.postActionDeadlineMs === null &&
-      (next.preDrawLockUntilMs === null || at >= next.preDrawLockUntilMs)
+      next.postActionDeadlineMs === null
     ) {
-      const drawn = handleDraw(next, next.currentTurnPlayerId, at, randomInt);
-      if (drawn.state.phase === 'ENDED') {
-        next = drawn.state;
-      } else if (drawn.accepted) {
-        next = handleDiscardDrawn(
-          drawn.state,
-          next.currentTurnPlayerId,
-          at,
-          `disc-${drawn.state.stateRevision + 1}`,
-        ).state;
-      }
+      const discarded = forceTimeoutDrawAndDiscard(next, next.currentTurnPlayerId, at, randomInt);
+      if (discarded) next = discarded;
+      else drawExhausted = true;
     }
   }
 
@@ -202,14 +199,9 @@ export function abandonPlayers(
     const remaining = next.players
       .filter((p) => !departedSet.has(p.id))
       .map((p, idx) => ({ ...p, joinedOrder: idx }));
-    const hasLobbyHost = remaining.some((p) => p.isHost);
-    const nextLobbyPlayers =
-      !hasLobbyHost && remaining.length > 0
-        ? remaining.map((p, idx) => (idx === 0 ? { ...p, isHost: true } : p))
-        : remaining;
     return {
       ...next,
-      players: nextLobbyPlayers,
+      players: remaining,
     };
   }
   if (next.phase === 'ENDED') {
@@ -237,13 +229,27 @@ export function abandonPlayers(
 
   const survivors = next.players.filter((p) => !p.abandoned);
   if (survivors.length === 0) {
+    const extraReturned: InternalCard[] = [];
+    if (next.pendingDraw) extraReturned.push(next.pendingDraw.card);
+    if (next.pendingPower) extraReturned.push(next.pendingPower.card);
+    const finalDrawPile =
+      extraReturned.length > 0
+        ? shuffleDeck([...next.drawPile, ...extraReturned], randomInt)
+        : next.drawPile;
     return {
       ...next,
       phase: 'ENDED',
+      drawPile: finalDrawPile,
       currentTurnPlayerId: null,
       turnDeadlineMs: null,
       postActionDeadlineMs: null,
+      peekDeadlineMs: null,
+      preDrawLockUntilMs: null,
       finalBurstDeadlineMs: null,
+      pendingDraw: null,
+      pendingPower: null,
+      activeInspections: [],
+      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
       results: {
         winners: [],
         players: [],
@@ -254,13 +260,27 @@ export function abandonPlayers(
   }
   if (survivors.length === 1) {
     const winner = survivors[0]!;
+    const extraReturned: InternalCard[] = [];
+    if (next.pendingDraw) extraReturned.push(next.pendingDraw.card);
+    if (next.pendingPower) extraReturned.push(next.pendingPower.card);
+    const finalDrawPile =
+      extraReturned.length > 0
+        ? shuffleDeck([...next.drawPile, ...extraReturned], randomInt)
+        : next.drawPile;
     return {
       ...next,
       phase: 'ENDED',
+      drawPile: finalDrawPile,
       currentTurnPlayerId: null,
       turnDeadlineMs: null,
       postActionDeadlineMs: null,
+      peekDeadlineMs: null,
+      preDrawLockUntilMs: null,
       finalBurstDeadlineMs: null,
+      pendingDraw: null,
+      pendingPower: null,
+      activeInspections: [],
+      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
       results: {
         winners: [winner.id],
         players: [
@@ -279,6 +299,20 @@ export function abandonPlayers(
         callerId: next.kabboCallerId,
         outcome: 'FORFEIT',
       },
+    };
+  }
+
+  if (drawExhausted) {
+    if (next.pendingTransfer === null) return endMatch(next);
+    return {
+      ...next,
+      phase: 'FINAL_BURST_WAIT',
+      finalRoundRemainingIds: [],
+      currentTurnPlayerId: null,
+      turnDeadlineMs: null,
+      postActionDeadlineMs: null,
+      finalBurstDeadlineMs: null,
+      opportunity: next.opportunity ? { ...next.opportunity, status: 'EXPIRED' } : null,
     };
   }
 
@@ -303,11 +337,7 @@ export function abandonPlayers(
     next.finalBurstDeadlineMs === null &&
     next.pendingTransfer === null
   ) {
-    return {
-      ...next,
-      phase: 'ENDED',
-      results: computeMatchResults(next.players, next.kabboCallerId),
-    };
+    return endMatch(next);
   }
 
   if (

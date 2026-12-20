@@ -14,6 +14,8 @@ export interface GameTableProps {
   localPlayerId: string;
   activePlayerId?: string;
   onSelectSlot: (playerId: string, slotIndex: number) => void;
+  gestureScopeKey?: string;
+  claimedVacancy?: { playerId: string; slotIndex: number } | null;
 }
 
 /**
@@ -39,6 +41,8 @@ export const GameTable: React.FC<GameTableProps> = ({
   localPlayerId,
   activePlayerId,
   onSelectSlot,
+  gestureScopeKey,
+  claimedVacancy = null,
 }) => {
   const localIndex = Math.max(
     0,
@@ -107,6 +111,12 @@ export const GameTable: React.FC<GameTableProps> = ({
               abandoned={seat.abandoned}
               onSelectSlot={onSelectSlot}
               compact={compact}
+              {...(gestureScopeKey !== undefined ? { gestureScopeKey } : {})}
+              claimedVacancySlotIndex={
+                claimedVacancy && claimedVacancy.playerId === seat.playerId
+                  ? claimedVacancy.slotIndex
+                  : null
+              }
             />
           </section>
         );

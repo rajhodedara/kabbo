@@ -91,6 +91,9 @@ export function handleBurstAttempt(
     };
   }
 
+  // A departure can create a new discard while an older gift is still owed.
+  if (state.pendingTransfer !== null) return reject(state, 'TRANSFER_PENDING');
+
   // UNCLAIMED: target slot must be occupied
   if (!targetSlot.card) return reject(state, 'INVALID_SLOT');
 

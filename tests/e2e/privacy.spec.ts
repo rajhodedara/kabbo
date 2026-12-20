@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-test('power inspection is visible only to actor and unmounted on dismissal across all contexts', async ({
+test('power inspection is visible only to actor and unmounted on expiry across all contexts', async ({
   browser,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   const actorCtx = await browser.newContext();
   const targetCtx = await browser.newContext();
   const bystanderCtx = await browser.newContext();
@@ -70,17 +70,15 @@ test('power inspection is visible only to actor and unmounted on dismissal acros
           await expect(other.getByTestId('inspection-face')).toHaveCount(0);
         }
 
-        await active.page.getByRole('button', { name: 'Dismiss inspection' }).click();
         for (const p of [actor, target, bystander]) {
-          await expect(p.getByTestId('inspection-face')).toHaveCount(0);
+          await expect(p.getByTestId('inspection-face')).toHaveCount(0, { timeout: 7000 });
         }
         powerVerified = true;
         break;
       }
 
       await active.page.getByRole('button', { name: 'Discard drawn' }).click();
-      await active.page.getByRole('button', { name: 'End turn' }).click();
-      await expect(actor.getByTestId('turn-player')).not.toContainText(active.name, { timeout: 5000 });
+      await expect(actor.getByTestId('turn-player')).not.toContainText(active.name, { timeout: 8000 });
     }
 
     expect(powerVerified).toBe(true);
@@ -96,6 +94,83 @@ test('power inspection is visible only to actor and unmounted on dismissal acros
     await Promise.race([actorCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     await Promise.race([targetCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     await Promise.race([bystanderCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+  }
+  if (testErr) throw testErr;
+});
+
+test('delayed WebSocket snapshot (3600ms) never mounts an expired private inspection in the DOM', async ({
+  browser,
+}) => {
+  const hostCtx = await browser.newContext();
+  const guestCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+  let testErr: unknown;
+  let delayStateFrames = false;
+  let forwardedGrant = false;
+
+  await host.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((msg) => server.send(msg));
+    server.onMessage((msg) => {
+      if (delayStateFrames && typeof msg === 'string' && msg.includes('"activeInspections"')) {
+        const hasGrant = /"activeInspections":\[\{/.test(msg);
+        setTimeout(() => {
+          ws.send(msg);
+          if (hasGrant) forwardedGrant = true;
+        }, 3600);
+      } else {
+        ws.send(msg);
+      }
+    });
+  });
+
+  try {
+    await host.goto('/');
+    await host.getByLabel('Nickname').fill('Alice');
+    await host.getByRole('button', { name: 'Create room' }).click();
+    const roomCode = (await host.getByTestId('room-code').textContent())!.trim();
+
+    await guest.goto('/');
+    await guest.getByLabel('Nickname').fill('Bob');
+    await guest.getByLabel('Room code').fill(roomCode);
+    await guest.getByRole('button', { name: 'Join room' }).click();
+
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await host.getByRole('button', { name: 'Start match' }).click();
+    await expect(host.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
+
+    // Enable 3600ms delay on state frames carrying activeInspections
+    await host.evaluate(() => {
+      document.body.dataset.inspectionMounted = 'false';
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && (
+              node.matches('[data-testid=inspection-face]') ||
+              node.querySelector('[data-testid=inspection-face]')
+            )) document.body.dataset.inspectionMounted = 'true';
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    delayStateFrames = true;
+    await host.locator('[data-testid$="-0"]').first().click();
+
+    await expect.poll(() => forwardedGrant, { timeout: 8000 }).toBe(true);
+    await new Promise((r) => setTimeout(r, 500));
+    await expect(host.locator('body')).toHaveAttribute('data-inspection-mounted', 'false');
+    await expect(host.getByTestId('inspection-face')).toHaveCount(0);
+  } catch (err) {
+    testErr = err;
+  } finally {
+    await host.goto('about:blank').catch(() => {});
+    await guest.goto('about:blank').catch(() => {});
+    await host.close().catch(() => {});
+    await guest.close().catch(() => {});
+    await Promise.race([hostCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([guestCtx.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   }
   if (testErr) throw testErr;
 });

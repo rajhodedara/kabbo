@@ -78,24 +78,36 @@ describe('M6 rematch & return-to-lobby', () => {
     await ctrl.enqueueInternal({ type: 'ADVANCE_DEADLINES' });
     expect(ctrl.getPhase()).toBe('ENDED');
 
-    // p1 opts in then withdraws; p2 and p3 opt in (already ready)
+    // Readiness was cleared at deal
+    expect(ctrl.getSnapshot('p2').players.every((p) => !p.ready)).toBe(true);
+
+    // p1 opts in then withdraws; p3 opts in before p2
     await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 1, actionSeq: 6, action: { type: 'OPT_IN_REMATCH' } });
     await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 1, actionSeq: 7, action: { type: 'RETURN_TO_LOBBY' } });
-    await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 5, action: { type: 'OPT_IN_REMATCH' } });
     await ctrl.enqueueAction('s3', { requestId: randomUUID(), matchId: 1, actionSeq: 5, action: { type: 'OPT_IN_REMATCH' } });
+    await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 5, action: { type: 'OPT_IN_REMATCH' } });
+
+    // Opt-in alone must NOT authorize start without fresh readiness
+    const optInOnlyStart = await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 6, action: { type: 'START_MATCH' } });
+    expect(optInOnlyStart.accepted).toBe(false);
+    expect(optInOnlyStart.reason).toBe('MIN_PLAYERS_REQUIRED');
+
+    // Fresh readiness from p2 and p3
+    await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 7, action: { type: 'SET_READY', ready: true } });
+    await ctrl.enqueueAction('s3', { requestId: randomUUID(), matchId: 1, actionSeq: 6, action: { type: 'SET_READY', ready: true } });
 
     // Former host p1 cannot start rematch; p2 (earliest eligible) starts Match 2
     const badStart = await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 1, actionSeq: 8, action: { type: 'START_MATCH' } });
     expect(badStart.accepted).toBe(false);
 
-    const start2 = await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 6, action: { type: 'START_MATCH' } });
+    const start2 = await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 8, action: { type: 'START_MATCH' } });
     expect(start2.accepted).toBe(true);
     expect(start2.matchId).toBe(2);
     expect(revoked.some((r) => r.playerId === 'p1' && r.reason === 'EXCLUDED_FROM_REMATCH')).toBe(true);
     expect(kicked.some((k) => k.socketId === 's1' && k.reason === 'EXCLUDED_FROM_REMATCH')).toBe(true);
 
     // Old matchId command from p2 is rejected with STALE_MATCH
-    const oldMatchAck = await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 7, action: { type: 'PEEK_DONE' } });
+    const oldMatchAck = await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 9, action: { type: 'PEEK_DONE' } });
     expect(oldMatchAck.accepted).toBe(false);
     expect(oldMatchAck.reason).toBe('STALE_MATCH');
 

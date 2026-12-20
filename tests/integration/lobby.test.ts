@@ -249,34 +249,21 @@ describe('lobby & initial peek integration', () => {
       }),
     ]);
 
-    // Either start landed first (join gets 409) or join landed first (start still valid or rejected)
-    expect([200, 409]).toContain(joinRes.status);
-    expect(typeof startAck.accepted).toBe('boolean');
+    // Either start landed first (join gets 409) or join landed first (start rejected for disconnected new seat)
+    if (startAck.accepted) {
+      expect(joinRes.status).toBe(409);
+      expect(server.roomManager.authenticate(host.roomCode, host.sessionToken)?.entry.controller.getPlayerCount()).toBe(2);
+    } else {
+      expect(joinRes.status).toBe(200);
+      expect(startAck.reason).toBe('PLAYERS_DISCONNECTED');
+      expect(server.roomManager.authenticate(host.roomCode, host.sessionToken)?.entry.controller.getPlayerCount()).toBe(3);
+    }
   });
 
   it('enforces HTTP Origin (403), bootstrap rate limit (429), and WebSocket action rate limit', async () => {
-    const { createServer } = await import('node:http');
-    const { RoomManager } = await import('../../server/src/application/roomManager.js');
-    const { createHttpHandler } = await import('../../server/src/adapters/httpRoutes.js');
-    const { attachSocketGateway } = await import('../../server/src/adapters/socketGateway.js');
-
-    let emitFn: (rc: string, pid: string, st: unknown, ev: unknown[]) => void = () => {};
-    let kickFn: (sid: string, r: string) => void = () => {};
-    const rm = new RoomManager({
-      onEmitState: (rc, pid, st, ev) => emitFn(rc, pid, st, ev),
-      onKickSocket: (sid, r) => kickFn(sid, r),
-    });
-    const httpServer = createServer(
-      createHttpHandler(rm, { allowedOrigins: ['http://allowed.local'] }),
-    );
-    const gw = attachSocketGateway(httpServer, rm, {
+    const { port, roomManager: rm, close } = await startKabboServer(0, {
       allowedOrigins: ['http://allowed.local'],
     });
-    emitFn = gw.emitState;
-    kickFn = gw.kickSocket;
-
-    await new Promise<void>((r) => httpServer.listen(0, '127.0.0.1', r));
-    const port = (httpServer.address() as { port: number }).port;
     const baseUrl = `http://127.0.0.1:${port}`;
 
     try {
@@ -321,9 +308,7 @@ describe('lobby & initial peek integration', () => {
       );
       expect(acks.some((a) => a.reason === 'RATE_LIMITED')).toBe(true);
     } finally {
-      rm.disposeAll();
-      await gw.io.close();
-      await new Promise<void>((r) => httpServer.close(() => r()));
+      await close();
     }
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { apply, createInitialLobbyState } from '../../server/src/domain/kabboEngine.js';
 import { RoomController } from '../../server/src/application/roomController.js';
 import { RoomManager } from '../../server/src/application/roomManager.js';
 import { startKabboServer } from '../../server/src/index.js';
@@ -228,5 +229,105 @@ describe('R2 server security & lifecycle regressions', () => {
     } finally {
       await server.close();
     }
+  });
+
+  it('2A: exact cached retry and stale match/sequence at expiry still commit and publish due deadlines without replaying cached view', async () => {
+    let nowMs = 1000;
+    const emitted: number[] = [];
+    let idCounter = 0;
+    const ctrl = new RoomController({
+      roomCode: 'ABCDEF',
+      now: () => nowMs,
+      randomInt: () => 0,
+      randomId: () => `id-${++idCounter}`,
+      onEmitState: (_pid, st) => emitted.push(st.stateRevision),
+      onKickSocket: () => {},
+    });
+    await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p1', nickname: 'A' });
+    await ctrl.enqueueInternal({ type: 'JOIN_LOBBY', playerId: 'p2', nickname: 'B' });
+    await ctrl.bindSocket('p1', 's1');
+    await ctrl.bindSocket('p2', 's2');
+    await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 0, actionSeq: 1, action: { type: 'SET_READY', ready: true } });
+    await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 0, actionSeq: 1, action: { type: 'SET_READY', ready: true } });
+    await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 0, actionSeq: 2, action: { type: 'START_MATCH' } });
+    const reqId = randomUUID();
+    const env = { requestId: reqId, matchId: 1, actionSeq: 3, action: { type: 'INSPECT_INITIAL' as const, slotIndex: 0 } };
+    const firstAck = await ctrl.enqueueAction('s1', env);
+    expect(firstAck.accepted).toBe(true);
+    const revWithGrant = ctrl.getSnapshot('p1').stateRevision;
+    emitted.length = 0;
+
+    // Advance past 3000ms inspection expiry without running wake; send exact cached retry
+    nowMs = 4500;
+    const dupAck = await ctrl.enqueueAction('s1', env);
+    expect(dupAck.duplicate).toBe(true);
+    expect(dupAck.stateRevision).toBe(firstAck.stateRevision);
+    expect(emitted.length).toBeGreaterThan(0);
+    expect(emitted[emitted.length - 1]).toBeGreaterThan(revWithGrant);
+    expect(ctrl.getSnapshot('p1').activeInspections).toEqual([]);
+    ctrl.dispose();
+  });
+
+  it('2A: advances 260 connected turns to 7800000ms cleanly', async () => {
+    let s = createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG);
+    for (const p of ['p1', 'p2']) {
+      s = apply(s, { type: 'JOIN_LOBBY', playerId: p, nickname: p }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_CONNECTED', playerId: p, connected: true }, 0, () => 0).state;
+      s = apply(s, { type: 'SET_READY', playerId: p, ready: true }, 0, () => 0).state;
+    }
+    s = apply(s, { type: 'START_MATCH', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p1' }, 0, () => 0).state;
+    s = apply(s, { type: 'PEEK_DONE', playerId: 'p2' }, 0, () => 0).state;
+    const caughtUp = apply(s, { type: 'ADVANCE_DEADLINES' }, 30000 * 260, () => 0).state;
+    expect(caughtUp.turnId).toBe(261);
+    expect(caughtUp.turnDeadlineMs).toBe(30000 * 261);
+  });
+
+  it('2B: room transition exception in isolated Node child process does not crash process or second room', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const script = `
+      import { RoomController } from './server/src/application/roomController.ts';
+      const c1 = new RoomController({
+        roomCode: 'FAIL01',
+        now: Date.now,
+        randomId: () => 'id',
+        randomInt: () => { throw new Error('SYNTHETIC_SECRET_CARD_KEY'); },
+        onKickSocket: () => {},
+        onEmitState: () => {},
+      });
+      const c2 = new RoomController({
+        roomCode: 'GOOD02',
+        now: Date.now,
+        randomId: () => 'id',
+        randomInt: () => 0,
+        onKickSocket: () => {},
+        onEmitState: () => {},
+      });
+      for (const p of ['a', 'b']) {
+        await c1.enqueueJoin(p, p);
+        await c1.bindSocket(p, p);
+        await c1.enqueueInternal({ type: 'SET_READY', playerId: p, ready: true });
+        await c2.enqueueJoin(p, p);
+        await c2.bindSocket(p, p);
+        await c2.enqueueInternal({ type: 'SET_READY', playerId: p, ready: true });
+      }
+      try {
+        await c1.enqueueAction('a', { actionSeq: 1, matchId: 0, requestId: crypto.randomUUID(), action: { type: 'START_MATCH' } });
+      } catch {}
+      const ok = await c2.enqueueAction('a', { actionSeq: 1, matchId: 0, requestId: crypto.randomUUID(), action: { type: 'START_MATCH' } });
+      if (!ok.accepted) process.exit(2);
+      setTimeout(() => {
+        c2.dispose();
+        console.log('SURVIVED_MARKER');
+        process.exit(0);
+      }, 100);
+    `;
+    const res = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+    });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('SURVIVED_MARKER');
+    expect(res.stderr).not.toContain('SYNTHETIC_SECRET_CARD_KEY');
   });
 });

@@ -20,8 +20,10 @@ export interface RoomControllerDeps {
   randomId: () => string;
   onEmitState: (playerId: string, state: ProjectedGameState, events: PublicEvent[]) => void;
   onKickSocket: (socketId: string, reason: string) => void;
+  onBindCommitted?: (playerId: string, socketId: string) => void;
   onRevokeSeat?: (playerId: string, reason: string) => void;
   onStateSettled?: (state: InternalGameState) => void;
+  onCorrupted?: () => void;
 }
 
 interface DedupEntry {
@@ -61,11 +63,22 @@ export class RoomController {
   private readonly dedupOrderBySeat = new Map<string, string[]>();
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private wakeGeneration = 0;
+  private lastStampedAt = 0;
+  private nextIngressSeq = 0;
   private disposed = false;
   private corrupted = false;
 
   constructor(private readonly deps: RoomControllerDeps) {
     this.state = createInitialLobbyState(deps.roomCode, deps.config);
+  }
+
+  private stampNow(): number {
+    const t = this.deps.now();
+    if (t > this.lastStampedAt) {
+      this.lastStampedAt = t;
+    }
+    this.nextIngressSeq++;
+    return this.lastStampedAt;
   }
 
   getConfig(): GameConfig {
@@ -116,6 +129,23 @@ export class RoomController {
     return { ...cached.ack, duplicate: true };
   }
 
+  private expireDueReservations(stampedAt: number): void {
+    if (this.state.phase !== 'LOBBY') return;
+    for (const [pid, deadline] of [...this.reservationDeadlines.entries()]) {
+      if (!this.hasBoundEver.has(pid) && stampedAt >= deadline) {
+        this.reservationDeadlines.delete(pid);
+        const prevState = this.state;
+        const exp = apply(
+          this.state,
+          { type: 'EXPIRE_RESERVATION', playerId: pid },
+          stampedAt,
+          this.deps.randomInt,
+        );
+        this.commitTransition(prevState, exp.state, exp.accepted, exp.events);
+      }
+    }
+  }
+
   enqueueJoin(
     playerId: string,
     nickname: string,
@@ -123,8 +153,12 @@ export class RoomController {
     if (this.disposed || this.corrupted) {
       return Promise.resolve({ accepted: false, reason: 'UNAUTHORIZED' });
     }
-    const stampedAt = this.deps.now();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
+      if (this.disposed || this.corrupted) {
+        return { accepted: false, reason: 'UNAUTHORIZED' as ReasonCode };
+      }
+      this.expireDueReservations(stampedAt);
       if (this.disposed || this.corrupted) {
         return { accepted: false, reason: 'UNAUTHORIZED' as ReasonCode };
       }
@@ -144,15 +178,16 @@ export class RoomController {
 
   enqueueInternal(command: Command): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
-    const stampedAt = this.deps.now();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
       if (this.disposed || this.corrupted) return;
       const prevState = this.state;
       const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
       this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
     });
-    this.queue = task.catch((err) => this.handleQueueError(err));
-    return task;
+    const safe = task.catch((err) => this.handleQueueError(err));
+    this.queue = safe;
+    return safe;
   }
 
   bindSocket(playerId: string, socketId: string): Promise<ProjectedGameState> {
@@ -160,7 +195,7 @@ export class RoomController {
       this.deps.onKickSocket(socketId, 'ROOM_DISPOSED');
       return Promise.reject(new Error('ROOM_DISPOSED'));
     }
-    const stampedAt = this.deps.now();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
       if (this.disposed || this.corrupted) {
         this.deps.onKickSocket(socketId, 'ROOM_DISPOSED');
@@ -207,6 +242,7 @@ export class RoomController {
       this.playerBySocket.set(socketId, playerId);
       this.hasBoundEver.add(playerId);
       this.reservationDeadlines.delete(playerId);
+      this.deps.onBindCommitted?.(playerId, socketId);
 
       const prevState = this.state;
       const transition = apply(
@@ -229,7 +265,7 @@ export class RoomController {
 
   unbindSocket(socketId: string): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
-    const stampedAt = this.deps.now();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
       if (this.disposed || this.corrupted) return;
       const playerId = this.playerBySocket.get(socketId);
@@ -248,8 +284,9 @@ export class RoomController {
       );
       this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
     });
-    this.queue = task.catch((err) => this.handleQueueError(err));
-    return task;
+    const safe = task.catch((err) => this.handleQueueError(err));
+    this.queue = safe;
+    return safe;
   }
 
   enqueueAction(socketId: string, envelope: ActionEnvelope): Promise<ActionAck> {
@@ -262,7 +299,7 @@ export class RoomController {
         stateRevision: this.state.stateRevision,
       });
     }
-    const stampedAt = this.deps.now();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
       if (this.disposed || this.corrupted) {
         return {
@@ -285,18 +322,35 @@ export class RoomController {
         } satisfies ActionAck;
       }
 
+      // Expire any due lobby reservations before START_MATCH / deadlines
+      this.expireDueReservations(stampedAt);
+
+      // Settle due deadlines first so turnId, phase, and expired grants are current at stampedAt
+      const prevBeforeSettle = this.state;
+      const settledTransition = apply(
+        this.state,
+        { type: 'ADVANCE_DEADLINES' },
+        stampedAt,
+        this.deps.randomInt,
+      );
+      this.commitTransition(prevBeforeSettle, settledTransition.state, false, settledTransition.events);
+
+      if (this.disposed || this.socketByPlayer.get(playerId) !== socketId) {
+        return {
+          requestId: envelope.requestId,
+          matchId: envelope.matchId,
+          accepted: false,
+          reason: 'UNAUTHORIZED',
+          stateRevision: this.state.stateRevision,
+        } satisfies ActionAck;
+      }
+
       const seatKey = `${playerId}:${envelope.matchId}`;
       const payloadHash = computePayloadHash(envelope);
       let cache = this.dedupBySeat.get(seatKey);
       let order = this.dedupOrderBySeat.get(seatKey);
-      if (!cache) {
-        cache = new Map();
-        order = [];
-        this.dedupBySeat.set(seatKey, cache);
-        this.dedupOrderBySeat.set(seatKey, order);
-      }
 
-      const cached = cache.get(envelope.requestId);
+      const cached = cache?.get(envelope.requestId);
       if (cached) {
         if (cached.payloadHash !== payloadHash) {
           return {
@@ -320,6 +374,13 @@ export class RoomController {
         } satisfies ActionAck;
       }
 
+      if (!cache) {
+        cache = new Map();
+        order = [];
+        this.dedupBySeat.set(seatKey, cache);
+        this.dedupOrderBySeat.set(seatKey, order);
+      }
+
       const seqKey = `${playerId}:${envelope.matchId}`;
       const prevSeq = this.highWaterSeq.get(seqKey) ?? 0;
       if (envelope.actionSeq <= prevSeq) {
@@ -332,16 +393,6 @@ export class RoomController {
         } satisfies ActionAck;
       }
       this.highWaterSeq.set(seqKey, envelope.actionSeq);
-
-      // Settle due deadlines first so turnId and phase are current at stampedAt
-      const prevBeforeSettle = this.state;
-      const settledTransition = apply(
-        this.state,
-        { type: 'ADVANCE_DEADLINES' },
-        stampedAt,
-        this.deps.randomInt,
-      );
-      this.commitTransition(prevBeforeSettle, settledTransition.state, false, settledTransition.events);
 
       if (TURN_SCOPED_ACTIONS.has(envelope.action.type)) {
         if (envelope.turnId === undefined || envelope.turnId !== this.state.turnId) {
@@ -394,6 +445,7 @@ export class RoomController {
 
   expireReservation(playerId: string): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
+    const stampedAt = this.stampNow();
     const task = this.queue.then(() => {
       if (this.disposed || this.corrupted) return;
       if (this.hasBoundEver.has(playerId) || this.state.phase !== 'LOBBY') return;
@@ -401,13 +453,14 @@ export class RoomController {
       const transition = apply(
         this.state,
         { type: 'EXPIRE_RESERVATION', playerId },
-        this.deps.now(),
+        stampedAt,
         this.deps.randomInt,
       );
       this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
     });
-    this.queue = task.catch((err) => this.handleQueueError(err));
-    return task;
+    const safe = task.catch((err) => this.handleQueueError(err));
+    this.queue = safe;
+    return safe;
   }
 
   dispose(): void {
@@ -417,6 +470,13 @@ export class RoomController {
       clearTimeout(this.wakeTimer);
       this.wakeTimer = null;
     }
+    this.socketByPlayer.clear();
+    this.playerBySocket.clear();
+    this.hasBoundEver.clear();
+    this.reservationDeadlines.clear();
+    this.highWaterSeq.clear();
+    this.dedupBySeat.clear();
+    this.dedupOrderBySeat.clear();
   }
 
   private commitTransition(
@@ -441,7 +501,18 @@ export class RoomController {
           this.playerBySocket.delete(sockId);
           this.deps.onKickSocket(sockId, reason);
         }
+        this.hasBoundEver.delete(prevPlayer.id);
         this.reservationDeadlines.delete(prevPlayer.id);
+        const prefix = `${prevPlayer.id}:`;
+        for (const k of this.dedupBySeat.keys()) {
+          if (k.startsWith(prefix)) this.dedupBySeat.delete(k);
+        }
+        for (const k of this.dedupOrderBySeat.keys()) {
+          if (k.startsWith(prefix)) this.dedupOrderBySeat.delete(k);
+        }
+        for (const k of this.highWaterSeq.keys()) {
+          if (k.startsWith(prefix)) this.highWaterSeq.delete(k);
+        }
         this.deps.onRevokeSeat?.(prevPlayer.id, reason);
       }
     }
@@ -461,7 +532,9 @@ export class RoomController {
     }
 
     this.rescheduleWake();
-    this.deps.onStateSettled?.(nextState);
+    if (nextState !== prevState) {
+      this.deps.onStateSettled?.(nextState);
+    }
 
     if (accepted) {
       this.broadcastState(events);
@@ -481,7 +554,8 @@ export class RoomController {
     }
   }
 
-  private handleQueueError(err: unknown): never {
+  private handleQueueError(err: unknown): void {
+    if (this.corrupted) return;
     this.corrupted = true;
     this.dispose();
     for (const [playerId, sockId] of this.socketByPlayer.entries()) {
@@ -490,6 +564,12 @@ export class RoomController {
     }
     this.socketByPlayer.clear();
     this.playerBySocket.clear();
+    this.reservationDeadlines.clear();
+    this.dedupBySeat.clear();
+    this.dedupOrderBySeat.clear();
+    this.highWaterSeq.clear();
+    this.hasBoundEver.clear();
+    this.deps.onCorrupted?.();
     // Safe log without card identities or tokens
     console.error(
       JSON.stringify({
@@ -498,7 +578,6 @@ export class RoomController {
         code: err instanceof Error ? 'ENGINE_INVARIANT_OR_TRANSITION_ERROR' : 'UNKNOWN_ERROR',
       }),
     );
-    throw new Error('ROOM_CORRUPTED');
   }
 
   private toCommand(playerId: string, envelope: ActionEnvelope): Command {
@@ -580,6 +659,30 @@ export class RoomController {
     }
   }
 
+  private enqueueWake(expectedGen: number, expectedMatchId: number): void {
+    if (this.disposed || this.corrupted) return;
+    const stampedAt = this.stampNow();
+    const task = this.queue.then(() => {
+      if (
+        this.disposed ||
+        this.corrupted ||
+        expectedGen !== this.wakeGeneration ||
+        expectedMatchId !== this.state.matchId
+      ) {
+        return;
+      }
+      const prevState = this.state;
+      const transition = apply(
+        this.state,
+        { type: 'ADVANCE_DEADLINES' },
+        stampedAt,
+        this.deps.randomInt,
+      );
+      this.commitTransition(prevState, transition.state, false, transition.events);
+    });
+    this.queue = task.catch((err) => this.handleQueueError(err));
+  }
+
   private rescheduleWake(): void {
     this.wakeGeneration++;
     if (this.wakeTimer) {
@@ -592,9 +695,10 @@ export class RoomController {
 
     const delayMs = Math.max(0, earliest - this.deps.now());
     const gen = this.wakeGeneration;
+    const matchId = this.state.matchId;
     this.wakeTimer = setTimeout(() => {
       if (this.disposed || this.corrupted || gen !== this.wakeGeneration) return;
-      void this.enqueueInternal({ type: 'ADVANCE_DEADLINES' });
+      this.enqueueWake(gen, matchId);
     }, delayMs);
   }
 }

@@ -95,6 +95,9 @@ export class SlidingWindowLimiter {
   ) {}
 
   allow(key: string, nowMs: number): boolean {
+    if (this.hits.size > 512) {
+      this.prune(nowMs);
+    }
     const list = this.hits.get(key) ?? [];
     const cutoff = nowMs - this.windowMs;
     const recent = list.filter((t) => t > cutoff);
@@ -107,7 +110,55 @@ export class SlidingWindowLimiter {
     return true;
   }
 
+  prune(nowMs: number): number {
+    const cutoff = nowMs - this.windowMs;
+    let removed = 0;
+    for (const [k, list] of this.hits.entries()) {
+      const recent = list.filter((t) => t > cutoff);
+      if (recent.length === 0) {
+        this.hits.delete(k);
+        removed++;
+      } else if (recent.length !== list.length) {
+        this.hits.set(k, recent);
+      }
+    }
+    return removed;
+  }
+
+  size(): number {
+    return this.hits.size;
+  }
+
   delete(key: string): void {
     this.hits.delete(key);
   }
+}
+
+const DEFAULT_DEV_ORIGINS = new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+]);
+
+/**
+ * Validate request Origin against configured allowlist, or safe same-origin + local dev defaults.
+ * Missing Origin is permitted for non-browser / same-origin clients; literal "null" is rejected
+ * unless explicitly listed in allowedOrigins.
+ */
+export function isOriginAllowed(
+  origin: string | undefined,
+  host: string | undefined,
+  allowedOrigins?: readonly string[],
+): boolean {
+  if (origin === undefined) return true;
+  if (allowedOrigins) {
+    return allowedOrigins.includes(origin);
+  }
+  if (origin === 'null') return false;
+  if (DEFAULT_DEV_ORIGINS.has(origin)) return true;
+  if (host) {
+    if (origin === `http://${host}` || origin === `https://${host}`) {
+      return true;
+    }
+  }
+  return false;
 }
