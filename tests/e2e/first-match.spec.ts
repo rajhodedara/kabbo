@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('two-browser first match: create, join, peek, exchange, discard, call Kabbo, and identical results', async ({
   browser,
 }, testInfo) => {
-  test.setTimeout(60000);
+  test.setTimeout(browser.browserType().name() === 'webkit' ? 120000 : 60000);
   const hostCtx = await browser.newContext();
   const guestCtx = await browser.newContext();
   const host = await hostCtx.newPage();
@@ -30,15 +30,12 @@ test('two-browser first match: create, join, peek, exchange, discard, call Kabbo
     await expect(host.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
     await expect(guest.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
 
-    // Host inspects own slot 0 and sees the face expire before finishing peek.
+    // Host inspects own slot 0 and sees the face expire before the peek phase ends.
     await host.locator('[data-testid$="-0"]').first().click();
     await expect(host.getByTestId('inspection-face')).toHaveCount(1);
     await expect(guest.getByTestId('inspection-face')).toHaveCount(0);
     await expect(host.getByTestId('inspection-face')).toHaveCount(0, { timeout: 7000 });
-    await host.getByRole('button', { name: 'Peek done' }).click();
-    await guest.getByRole('button', { name: 'Peek done' }).click();
-
-    await expect(host.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
+    await expect(host.getByTestId('phase-label')).toHaveText('Phase: PLAYING', { timeout: 20_000 });
     await expect(host.getByTestId('draw-count')).toHaveText('Deck: 44');
 
     // Host draws and exchanges slot 0

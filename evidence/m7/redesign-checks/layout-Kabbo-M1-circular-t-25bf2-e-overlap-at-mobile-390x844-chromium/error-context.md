@@ -1,0 +1,198 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: layout.spec.ts >> Kabbo M1 circular table layout >> 2-6 seats render without center-pile overlap at mobile-390x844
+- Location: tests\e2e\layout.spec.ts:64:5
+
+# Error details
+
+```
+Error: browserContext.close: EBUSY: resource busy or locked, unlink 'D:\Kabbo\evidence\m7\redesign-checks\.playwright-artifacts-4\traces\9f98fd8c8d1538f5ebbb-4a4dfd9a4b7b00d46d00-recording9.trace'
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - text: Seats
+      - combobox "Seat count" [ref=e6]:
+        - option "2"
+        - option "3"
+        - option "4"
+        - option "5"
+        - option "6" [selected]
+    - button "Long names" [ref=e7] [cursor=pointer]
+    - button "Remove slot 1" [ref=e8] [cursor=pointer]
+    - button "Forfeit seat" [ref=e9] [cursor=pointer]
+    - button "Append penalty" [ref=e10] [cursor=pointer]
+    - button "Overflow" [ref=e11] [cursor=pointer]
+    - button "Reset" [ref=e12] [cursor=pointer]
+    - generic [ref=e13]:
+      - generic [ref=e14]:
+        - text: "Selected:"
+        - strong [ref=e15]: none
+      - generic [ref=e16]:
+        - text: "Commands:"
+        - strong [ref=e17]: "0"
+  - region "Kabbo circular game table" [ref=e18]:
+    - generic [ref=e19]:
+      - generic [ref=e20]:
+        - generic [ref=e21]: Your turn
+        - strong [ref=e22]: Make your move.
+        - generic [ref=e23]: Remember your cards. Trust your instinct.
+      - group "Center piles" [ref=e24]:
+        - generic [ref=e25]:
+          - button "Draw" [disabled] [ref=e26]:
+            - generic [aria-hidden]: ✦
+            - generic [aria-hidden] [ref=e27]: ✦
+          - generic [ref=e28]:
+            - text: Deck
+            - generic [ref=e29]: "32"
+        - generic [ref=e30]:
+          - generic [ref=e31]:
+            - generic [aria-hidden]:
+              - generic: "10"
+              - generic: ♥
+          - generic [ref=e32]: Discard
+    - region "You (P1) (Online, active turn)" [ref=e33]:
+      - generic [ref=e34]:
+        - generic [aria-hidden] [ref=e35]: YP
+        - generic "You (P1)" [ref=e36]
+        - generic [ref=e37]: 24s
+        - generic [aria-hidden] [ref=e38]: ●
+      - generic [ref=e39]: Your hand
+      - generic [ref=e41]:
+        - button "You (P1), card 1, face down" [ref=e42] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "You (P1), card 2, face down" [ref=e43] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "You (P1), card 3, face down" [ref=e44] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "You (P1), card 4, face down" [ref=e45] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+    - region "Player 2 (Online)" [ref=e46]:
+      - generic [ref=e47]:
+        - generic [aria-hidden] [ref=e48]: P2
+        - generic "Player 2" [ref=e49]
+        - generic [aria-hidden] [ref=e50]: ●
+      - generic [ref=e52]:
+        - button "Player 2, card 1, face down" [ref=e53] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "Player 2, card 2, face down" [ref=e54] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "Player 2, card 3, face down" [ref=e55] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "Player 2, card 4, face down" [ref=e56] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+    - region "Player 3 (Offline)" [ref=e57]:
+      - generic [ref=e58]:
+        - generic [aria-hidden] [ref=e59]: P3
+        - generic "Player 3" [ref=e60]
+        - generic [aria-hidden] [ref=e61]: ○
+      - generic [ref=e63]:
+        - button "Player 3, card 1, face down" [ref=e64] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "Player 3, card 2, face down" [ref=e65] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "Player 3, card 3, face down" [ref=e66] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "Player 3, card 4, face down" [ref=e67] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+    - region "Player 4 (Online)" [ref=e68]:
+      - generic [ref=e69]:
+        - generic [aria-hidden] [ref=e70]: P4
+        - generic "Player 4" [ref=e71]
+        - generic [aria-hidden] [ref=e72]: ●
+      - generic [ref=e74]:
+        - button "Player 4, card 1, face down" [ref=e75] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "Player 4, card 2, face down" [ref=e76] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "Player 4, card 3, face down" [ref=e77] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "Player 4, card 4, face down" [ref=e78] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+    - region "Player 5 (Online)" [ref=e79]:
+      - generic [ref=e80]:
+        - generic [aria-hidden] [ref=e81]: P5
+        - generic "Player 5" [ref=e82]
+        - generic [aria-hidden] [ref=e83]: ●
+      - generic [ref=e85]:
+        - button "Player 5, card 1, face down" [ref=e86] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "Player 5, card 2, face down" [ref=e87] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "Player 5, card 3, face down" [ref=e88] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "Player 5, card 4, face down" [ref=e89] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+    - region "Player 6 (Online)" [ref=e90]:
+      - generic [ref=e91]:
+        - generic [aria-hidden] [ref=e92]: P6
+        - generic "Player 6" [ref=e93]
+        - generic [aria-hidden] [ref=e94]: ●
+      - generic [ref=e96]:
+        - button "Player 6, card 1, face down" [ref=e97] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "1"
+            - text: ✦
+        - button "Player 6, card 2, face down" [ref=e98] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "2"
+            - text: ✦
+        - button "Player 6, card 3, face down" [ref=e99] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "3"
+            - text: ✦
+        - button "Player 6, card 4, face down" [ref=e100] [cursor=pointer]:
+          - generic [aria-hidden]:
+            - generic: "4"
+            - text: ✦
+```

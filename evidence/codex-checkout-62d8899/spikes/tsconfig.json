@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "noEmit": true,
+    "resolveJsonModule": true
+  },
+  "include": ["engine/**/*.ts", "socketio-proto/**/*.ts", "colyseus-proto/**/*.ts", "harness/**/*.ts"]
+}

@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoomController } from '../../server/src/application/roomController.js';
+import { apply, createInitialLobbyState } from '../../server/src/domain/kabboEngine.js';
+import { clientActionSchema } from '../../server/src/adapters/validation.js';
+
+describe('computer seats', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('enforces capacity, readiness and host authority at mixed tables', () => {
+    let state = createInitialLobbyState('ABC123');
+    for (const playerId of ['Roxy', 'Grace']) {
+      state = apply(state, { type: 'JOIN_LOBBY', playerId, nickname: playerId }, 0, () => 0).state;
+      state = apply(state, { type: 'SET_CONNECTED', playerId, connected: true }, 0, () => 0).state;
+    }
+    const start = (playerId: string, botCount: number) =>
+      apply(state, { type: 'START_MATCH', playerId, botCount }, 1, () => 0);
+    expect(start('Grace', 2).reason).toBe('NOT_HOST');
+    expect(start('Roxy', 2).reason).toBe('PLAYERS_NOT_READY');
+    for (const playerId of ['Roxy', 'Grace']) {
+      state = apply(state, { type: 'SET_READY', playerId, ready: true }, 0, () => 0).state;
+    }
+    expect(start('Roxy', 5).accepted).toBe(false);
+    const full = start('Roxy', 4).state;
+    expect(full.players).toHaveLength(6);
+    expect(new Set(full.players.map(p => p.nickname)).size).toBe(6);
+    expect(full.drawPile).toHaveLength(28);
+    for (const botCount of [0, -1, 2.5, 6, '3']) {
+      expect(clientActionSchema.safeParse({ type: 'START_MATCH', botCount }).success).toBe(false);
+    }
+  });
+
+  it.each([1, 3, 5])('bots finish a game without a human Kabbo call (%i opponents)', async botCount => {
+    vi.useFakeTimers();
+    let seed = 37;
+    const controller = new RoomController({
+      roomCode: 'ABC123', now: Date.now,
+      randomInt: n => (seed = (seed * 16807) % 2147483647) % n,
+      randomId: () => String(++seed),
+      onEmitState: (_, state) => {
+        expect(state.activeInspections).toHaveLength(0);
+        if (state.currentTurnPlayerId !== 'human') expect(state.myPendingDraw).toBeNull();
+      },
+      onKickSocket: () => {},
+    });
+    const view = () => controller.getSnapshot('human');
+    try {
+      await controller.enqueueJoin('human', 'Grace');
+      await controller.bindSocket('human', 'socket');
+      await controller.enqueueInternal({ type: 'START_MATCH', playerId: 'human', botCount });
+      expect(view().players.filter(p => p.isBot)).toHaveLength(botCount);
+      await controller.enqueueInternal({ type: 'PEEK_DONE', playerId: 'human' });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(view().phase).toBe('PLAYING');
+      expect(view().players.every(p => p.peekDone)).toBe(true);
+      // Let the human time out. Bots must call, finish the last round and opt in.
+      await vi.advanceTimersByTimeAsync(600000);
+      expect(view().phase).toBe('ENDED');
+      expect(view().kabboCallerId).toMatch(/^bot-/);
+      expect(view().rematchOptIns).toHaveLength(botCount);
+      expect(view().players.filter(p => p.ready)).toHaveLength(botCount);
+    } finally {
+      controller.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+});

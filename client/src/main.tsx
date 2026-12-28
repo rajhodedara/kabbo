@@ -1,6 +1,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import './styles/table.css';
+import '@fontsource-variable/outfit';
+import '@fontsource/fraunces/latin-900.css';
+import './styles/room.css';
+import './styles/club.css';
+import './styles/game.css';
 import { App } from './App';
 
 const rootEl = document.getElementById('root');

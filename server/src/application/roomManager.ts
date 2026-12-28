@@ -22,6 +22,7 @@ const DEFAULT_ENDED_TTL_MS = 15 * 60_000;
 
 export class RoomManager {
   private readonly rooms = new Map<string, RoomEntry>();
+  private stopping = false;
 
   constructor(
     private readonly hooks: {
@@ -38,6 +39,7 @@ export class RoomManager {
       onBindCommitted?: (roomCode: string, playerId: string, socketId: string) => void;
       onRevokeSeat?: (roomCode: string, playerId: string, reason: string) => void;
       onRoomDisposed?: (roomCode: string) => void;
+      onRoomCorrupted?: () => void;
     },
   ) {}
 
@@ -45,6 +47,7 @@ export class RoomManager {
     nickname: string,
     config?: GameConfig,
   ): Promise<SessionRecord> {
+    if (this.stopping) throw new Error('SERVER_STOPPING');
     const roomCode = this.generateUniqueCode();
     const playerId = randomUUID();
     const token = randomBytes(32).toString('hex');
@@ -84,7 +87,7 @@ export class RoomManager {
       },
       onStateSettled: (state) => {
         if (this.rooms.get(roomCode) !== entry) return;
-        const liveCount = state.players.filter((p) => !p.abandoned).length;
+        const liveCount = state.players.filter((p) => !p.abandoned && !p.isBot).length;
         if (liveCount === 0) {
           this.disposeRoom(roomCode);
           return;
@@ -104,6 +107,7 @@ export class RoomManager {
         }
       },
       onCorrupted: () => {
+        this.hooks.onRoomCorrupted?.();
         this.disposeRoom(roomCode);
       },
     });
@@ -116,6 +120,7 @@ export class RoomManager {
       playerId,
       nickname,
     });
+    if (this.rooms.get(roomCode) !== entry) throw new Error('ROOM_INVALIDATED');
     const resMs = controller.getConfig().seatReservationDurationMs;
     controller.setReservationDeadline(playerId, nowFn() + resMs);
     this.scheduleReservationExpiry(entry, playerId, token, resMs);
@@ -187,6 +192,26 @@ export class RoomManager {
     for (const code of [...this.rooms.keys()]) {
       this.disposeRoom(code);
     }
+  }
+
+  stop(): void {
+    this.stopping = true;
+    this.disposeAll();
+  }
+
+  operationalCounts() {
+    let timers = 0;
+    let queuedActions = 0;
+    let queuedTasks = 0;
+    let sessions = 0;
+    for (const entry of this.rooms.values()) {
+      const counts = entry.controller.operationalCounts();
+      timers += counts.timers + entry.reservationTimers.size + Number(entry.idleTimer !== null);
+      queuedActions += counts.queuedActions;
+      queuedTasks += counts.queuedTasks;
+      sessions += entry.tokens.size;
+    }
+    return { rooms: this.rooms.size, timers, queuedActions, queuedTasks, sessions };
   }
 
   private revokeTokensForPlayer(entry: RoomEntry, playerId: string): void {

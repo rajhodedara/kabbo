@@ -183,6 +183,9 @@ export const TableFixtureApp: React.FC = () => {
       seats,
       localPlayerId: 'p1',
       activePlayerId: 'p1',
+      drawCount: 32,
+      topDiscard: { suit: 'hearts', rank: 10 },
+      turnSecondsLeft: 24,
       onSelectSlot: handleSelectSlot,
     }),
   );

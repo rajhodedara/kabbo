@@ -3,6 +3,9 @@ import type { ProjectedGameState, PublicEvent } from '@kabbo/shared';
 import { RoomManager } from './application/roomManager.js';
 import { createHttpHandler } from './adapters/httpRoutes.js';
 import { attachSocketGateway } from './adapters/socketGateway.js';
+import { createHealthMonitor } from './adapters/health.js';
+import { logOperation } from './adapters/logger.js';
+import { createStaticHandler } from './adapters/staticFiles.js';
 
 export interface KabboServerOptions {
   allowedOrigins?: string[];
@@ -10,9 +13,19 @@ export interface KabboServerOptions {
   idleTtlMs?: number;
   endedTtlMs?: number;
   bootstrapPerMinutePerIp?: number;
+  host?: string;
+  staticDirectory?: string;
+  operatorToken?: string;
+  trustedProxyIp?: string;
+  loadMode?: boolean;
 }
 
-export function startKabboServer(port = 0, options: KabboServerOptions = {}) {
+export async function startKabboServer(port = 0, options: KabboServerOptions = {}) {
+  if (options.loadMode && !options.operatorToken) throw new Error('Load mode requires an operator token');
+  const staticFiles = options.staticDirectory && await createStaticHandler(options.staticDirectory);
+  const monitor = options.operatorToken ? createHealthMonitor() : undefined;
+  let draining = false;
+  let invariantFailures = 0;
   const epoch = Date.now() - performance.now();
   const now = options.now ?? (() => Math.floor(epoch + performance.now()));
   let emitStateFn: (
@@ -43,12 +56,28 @@ export function startKabboServer(port = 0, options: KabboServerOptions = {}) {
     onBindCommitted: (roomCode, playerId, socketId) =>
       bindCommittedFn(roomCode, playerId, socketId),
     onRevokeSeat: (_roomCode, playerId, reason) => revokePlayerFn(playerId, reason),
+    onRoomCorrupted: () => {
+      invariantFailures++;
+      logOperation('room_corrupted');
+    },
   });
 
   const httpServer = createServer(
     createHttpHandler(roomManager, {
       ...(allowedOrigins ? { allowedOrigins } : {}),
       now,
+      draining: () => draining,
+      ...(staticFiles ? { staticFiles } : {}),
+      ...(options.trustedProxyIp ? { trustedProxyIp: options.trustedProxyIp } : {}),
+      ...(options.operatorToken ? { operatorToken: options.operatorToken } : {}),
+      operatorSnapshot: () => ({
+        ...monitor?.sample(),
+        ...roomManager.operationalCounts(),
+        ...gateway.operationalCounts(),
+        invariantFailures,
+        loadMode: options.loadMode === true,
+      }),
+      onError: () => logOperation('request_failed'),
       ...(options.bootstrapPerMinutePerIp !== undefined
         ? { bootstrapPerMinutePerIp: options.bootstrapPerMinutePerIp }
         : {}),
@@ -57,6 +86,8 @@ export function startKabboServer(port = 0, options: KabboServerOptions = {}) {
   const gateway = attachSocketGateway(httpServer, roomManager, {
     ...(allowedOrigins ? { allowedOrigins } : {}),
     now,
+    draining: () => draining,
+    ...(monitor ? { recordQueueWait: monitor.recordQueueWait } : {}),
   });
   emitStateFn = gateway.emitState;
   kickSocketFn = gateway.kickSocket;
@@ -67,17 +98,32 @@ export function startKabboServer(port = 0, options: KabboServerOptions = {}) {
     port: number;
     close: () => Promise<void>;
     roomManager: RoomManager;
-  }>((resolve) => {
-    httpServer.listen(port, '127.0.0.1', () => {
+  }>((resolve, reject) => {
+    const onListenError = (error: Error) => {
+      monitor?.close();
+      void gateway.io.close();
+      reject(error);
+    };
+    httpServer.once('error', onListenError);
+    httpServer.listen(port, options.host ?? '127.0.0.1', () => {
+      httpServer.off('error', onListenError);
       const addr = httpServer.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      let closing: Promise<void> | undefined;
       resolve({
         port: actualPort,
         roomManager,
-        close: async () => {
-          roomManager.disposeAll();
-          await gateway.io.close();
-          await new Promise<void>((res) => httpServer.close(() => res()));
+        close: () => {
+          if (closing) return closing;
+          draining = true;
+          roomManager.stop();
+          monitor?.close();
+          const deadline = setTimeout(() => httpServer.closeAllConnections(), 5000);
+          deadline.unref();
+          closing = gateway.io.close().then(() => {}, () => {
+            throw new Error('SERVER_CLOSE_FAILED');
+          }).finally(() => clearTimeout(deadline));
+          return closing;
         },
       });
     });

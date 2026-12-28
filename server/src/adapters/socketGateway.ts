@@ -17,9 +17,15 @@ import {
 export function attachSocketGateway(
   httpServer: HttpServer,
   roomManager: RoomManager,
-  options: { allowedOrigins?: string[]; now?: () => number } = {},
+  options: {
+    allowedOrigins?: string[];
+    now?: () => number;
+    draining?: () => boolean;
+    recordQueueWait?: (ms: number) => void;
+  } = {},
 ) {
   const io = new SocketIOServer(httpServer, {
+    serveClient: false,
     maxHttpBufferSize: LIMITS.maxPayloadBytes,
     cors: {
       origin: (_origin, callback) => {
@@ -27,6 +33,10 @@ export function attachSocketGateway(
       },
     },
     allowRequest: (req, callback) => {
+      if (options.draining?.()) {
+        callback('SHUTTING_DOWN', false);
+        return;
+      }
       const origin = req.headers.origin;
       if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
         callback('FORBIDDEN_ORIGIN', false);
@@ -133,7 +143,7 @@ export function attachSocketGateway(
       }
 
       try {
-        const result = await controller.enqueueAction(socket.id, parsed.data);
+        const result = await controller.enqueueAction(socket.id, parsed.data, options.recordQueueWait);
         reply(result);
       } catch {
         reply({
@@ -171,6 +181,12 @@ export function attachSocketGateway(
 
   return {
     io,
+    operationalCounts: () => ({
+      connections: io.sockets.sockets.size,
+      transports: io.engine.clientsCount,
+      actionLimiterSeats: actionLimiter.size(),
+      syncLimiterSeats: syncLimiter.size(),
+    }),
     emitState: (
       _roomCode: string,
       playerId: string,

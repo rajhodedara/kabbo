@@ -1,0 +1,2274 @@
+{
+  "config": {
+    "rooms": 50,
+    "players": 2,
+    "minutes": 3.2,
+    "rttMs": 0,
+    "jitterMs": 0,
+    "churn": true
+  },
+  "node": "v26.13.0",
+  "sent": 15086,
+  "accepted": 12644,
+  "acceptedPenalties": 2310,
+  "expectedRejections": 132,
+  "unexpectedRejections": 0,
+  "unexpectedAcks": 0,
+  "transportFailures": 0,
+  "timeouts": 0,
+  "missingVisible": 0,
+  "stalledRooms": 0,
+  "ackMs": {
+    "count": 15086,
+    "p50": 1,
+    "p95": 6,
+    "p99": 20
+  },
+  "visibleMs": {
+    "count": 14954,
+    "p50": 1,
+    "p95": 6,
+    "p99": 19
+  },
+  "passed": true,
+  "queueMs": {
+    "count": 15086,
+    "p50": 1,
+    "p95": 1,
+    "p99": 1
+  },
+  "errors": [],
+  "missingWorkload": [],
+  "coverage": {
+    "SET_READY": 724,
+    "START_MATCH": 362,
+    "INSPECT_INITIAL": 1448,
+    "PEEK_DONE": 724,
+    "DRAW": 2483,
+    "USE_POWER": 557,
+    "POWER_INSPECT": 557,
+    "KING_SWAP": 124,
+    "DISCARD_DRAWN": 688,
+    "BURST_ATTEMPT": 2610,
+    "END_TURN": 2483,
+    "EXCHANGE_DRAWN": 1238,
+    "TRANSFER_CARD": 84,
+    "KING_SKIP": 62,
+    "CALL_KABBO": 350,
+    "OPT_IN_REMATCH": 460
+  },
+  "perRoom": [
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 27,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 27,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 12,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 26,
+      "completedMatches": 3,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 11,
+      "completedMatches": 1,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 13,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 16,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 19,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 19,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 13,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 10,
+      "completedMatches": 1,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 28,
+      "completedMatches": 4,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 26,
+      "completedMatches": 3,
+      "rematches": 3,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 12,
+      "completedMatches": 1,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 21,
+      "completedMatches": 3,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 20,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 8,
+      "completedMatches": 1,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 9,
+      "completedMatches": 1,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 18,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    },
+    {
+      "turns": 14,
+      "completedMatches": 2,
+      "rematches": 1,
+      "replacements": 1
+    },
+    {
+      "turns": 18,
+      "completedMatches": 2,
+      "rematches": 2,
+      "replacements": 1
+    }
+  ],
+  "bytes": {
+    "read": 50123171,
+    "written": 2674275
+  },
+  "returnedToBaseline": true,
+  "invariantFailures": 0,
+  "peakRssBytes": 123822080,
+  "hostRssFraction": null,
+  "samples": [
+    {
+      "elapsedMs": 28,
+      "server": {
+        "uptimeMs": 2959.7228999999998,
+        "cpu": {
+          "user": 140000,
+          "system": 15000
+        },
+        "memory": {
+          "rss": 92811264,
+          "heapTotal": 29298688,
+          "heapUsed": 17361696,
+          "external": 7030950,
+          "arrayBuffers": 2310179
+        },
+        "loopP99Ms": 32.669695,
+        "rooms": 0,
+        "timers": 0,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 0,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 0,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 94916608,
+          "heapTotal": 20844544,
+          "heapUsed": 12582792,
+          "external": 7064190,
+          "arrayBuffers": 2435835
+        },
+        "cpu": {
+          "user": 1171000,
+          "system": 453000
+        },
+        "loopP99Ms": 0.000511
+      },
+      "bytes": {
+        "read": 0,
+        "written": 0
+      }
+    },
+    {
+      "elapsedMs": 10048,
+      "server": {
+        "uptimeMs": 12980.5391,
+        "cpu": {
+          "user": 2328000,
+          "system": 812000
+        },
+        "memory": {
+          "rss": 116817920,
+          "heapTotal": 51318784,
+          "heapUsed": 26363824,
+          "external": 7134732,
+          "arrayBuffers": 2477449
+        },
+        "loopP99Ms": 35.389439,
+        "rooms": 50,
+        "timers": 150,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 100,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 100,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 127279104,
+          "heapTotal": 50884608,
+          "heapUsed": 34030056,
+          "external": 8214178,
+          "arrayBuffers": 3583735
+        },
+        "cpu": {
+          "user": 3796000,
+          "system": 1265000
+        },
+        "loopP99Ms": 34.078719
+      },
+      "bytes": {
+        "read": 5299623,
+        "written": 343759
+      }
+    },
+    {
+      "elapsedMs": 20064,
+      "server": {
+        "uptimeMs": 22999.026100000003,
+        "cpu": {
+          "user": 3031000,
+          "system": 1062000
+        },
+        "memory": {
+          "rss": 117563392,
+          "heapTotal": 52367360,
+          "heapUsed": 33402088,
+          "external": 7171278,
+          "arrayBuffers": 2513995
+        },
+        "loopP99Ms": 33.472511,
+        "rooms": 50,
+        "timers": 150,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 100,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 100,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 130023424,
+          "heapTotal": 52457472,
+          "heapUsed": 30963376,
+          "external": 8894055,
+          "arrayBuffers": 4263612
+        },
+        "cpu": {
+          "user": 5109000,
+          "system": 1437000
+        },
+        "loopP99Ms": 34.013183
+      },
+      "bytes": {
+        "read": 9171000,
+        "written": 531032
+      }
+    },
+    {
+      "elapsedMs": 30080,
+      "server": {
+        "uptimeMs": 33013.9166,
+        "cpu": {
+          "user": 3734000,
+          "system": 1328000
+        },
+        "memory": {
+          "rss": 118374400,
+          "heapTotal": 53678080,
+          "heapUsed": 25580944,
+          "external": 7207087,
+          "arrayBuffers": 2549804
+        },
+        "loopP99Ms": 32.833535,
+        "rooms": 57,
+        "timers": 176,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 114,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 114,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 131383296,
+          "heapTotal": 54816768,
+          "heapUsed": 30651064,
+          "external": 9302132,
+          "arrayBuffers": 4671681
+        },
+        "cpu": {
+          "user": 6390000,
+          "system": 1671000
+        },
+        "loopP99Ms": 33.816575
+      },
+      "bytes": {
+        "read": 11936631,
+        "written": 677844
+      }
+    },
+    {
+      "elapsedMs": 40083,
+      "server": {
+        "uptimeMs": 43018.009,
+        "cpu": {
+          "user": 4203000,
+          "system": 1390000
+        },
+        "memory": {
+          "rss": 119545856,
+          "heapTotal": 54202368,
+          "heapUsed": 30301584,
+          "external": 7224552,
+          "arrayBuffers": 2567269
+        },
+        "loopP99Ms": 32.833535,
+        "rooms": 63,
+        "timers": 102,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 126,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 126,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 134799360,
+          "heapTotal": 57438208,
+          "heapUsed": 32452416,
+          "external": 9924411,
+          "arrayBuffers": 5293960
+        },
+        "cpu": {
+          "user": 7218000,
+          "system": 1765000
+        },
+        "loopP99Ms": 33.751039
+      },
+      "bytes": {
+        "read": 14860510,
+        "written": 830234
+      }
+    },
+    {
+      "elapsedMs": 50087,
+      "server": {
+        "uptimeMs": 53020.2684,
+        "cpu": {
+          "user": 4812000,
+          "system": 1687000
+        },
+        "memory": {
+          "rss": 120619008,
+          "heapTotal": 55250944,
+          "heapUsed": 32559272,
+          "external": 7306657,
+          "arrayBuffers": 2649374
+        },
+        "loopP99Ms": 32.669695,
+        "rooms": 64,
+        "timers": 106,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 128,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 128,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 137842688,
+          "heapTotal": 58486784,
+          "heapUsed": 31722112,
+          "external": 10582590,
+          "arrayBuffers": 5952139
+        },
+        "cpu": {
+          "user": 8531000,
+          "system": 2046000
+        },
+        "loopP99Ms": 33.751039
+      },
+      "bytes": {
+        "read": 17827559,
+        "written": 982400
+      }
+    },
+    {
+      "elapsedMs": 60103,
+      "server": {
+        "uptimeMs": 63037.9943,
+        "cpu": {
+          "user": 5484000,
+          "system": 1921000
+        },
+        "memory": {
+          "rss": 122208256,
+          "heapTotal": 56037376,
+          "heapUsed": 33996176,
+          "external": 7311267,
+          "arrayBuffers": 2653984
+        },
+        "loopP99Ms": 32.571391,
+        "rooms": 79,
+        "timers": 152,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 158,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 158,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162410496,
+          "heapTotal": 85487616,
+          "heapUsed": 44404056,
+          "external": 7772426,
+          "arrayBuffers": 3141975
+        },
+        "cpu": {
+          "user": 9281000,
+          "system": 2328000
+        },
+        "loopP99Ms": 33.538047
+      },
+      "bytes": {
+        "read": 21297592,
+        "written": 1176211
+      }
+    },
+    {
+      "elapsedMs": 70108,
+      "server": {
+        "uptimeMs": 73043.2295,
+        "cpu": {
+          "user": 5750000,
+          "system": 2234000
+        },
+        "memory": {
+          "rss": 98467840,
+          "heapTotal": 32182272,
+          "heapUsed": 25150984,
+          "external": 7116620,
+          "arrayBuffers": 2459337
+        },
+        "loopP99Ms": 32.555007,
+        "rooms": 84,
+        "timers": 160,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 168,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 168,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162951168,
+          "heapTotal": 85487616,
+          "heapUsed": 43656992,
+          "external": 8104476,
+          "arrayBuffers": 3474025
+        },
+        "cpu": {
+          "user": 9906000,
+          "system": 2531000
+        },
+        "loopP99Ms": 33.243135
+      },
+      "bytes": {
+        "read": 24200227,
+        "written": 1322956
+      }
+    },
+    {
+      "elapsedMs": 80116,
+      "server": {
+        "uptimeMs": 83050.3809,
+        "cpu": {
+          "user": 6000000,
+          "system": 2375000
+        },
+        "memory": {
+          "rss": 101883904,
+          "heapTotal": 35328000,
+          "heapUsed": 27976376,
+          "external": 7207252,
+          "arrayBuffers": 2549969
+        },
+        "loopP99Ms": 32.555007,
+        "rooms": 88,
+        "timers": 174,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 176,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 176,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162213888,
+          "heapTotal": 85749760,
+          "heapUsed": 41556312,
+          "external": 7989377,
+          "arrayBuffers": 3358926
+        },
+        "cpu": {
+          "user": 10437000,
+          "system": 2843000
+        },
+        "loopP99Ms": 33.226751
+      },
+      "bytes": {
+        "read": 26535353,
+        "written": 1449503
+      }
+    },
+    {
+      "elapsedMs": 90126,
+      "server": {
+        "uptimeMs": 93060.4255,
+        "cpu": {
+          "user": 6453000,
+          "system": 2609000
+        },
+        "memory": {
+          "rss": 104890368,
+          "heapTotal": 38998016,
+          "heapUsed": 26086176,
+          "external": 7118790,
+          "arrayBuffers": 2461507
+        },
+        "loopP99Ms": 32.555007,
+        "rooms": 101,
+        "timers": 196,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 202,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 202,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163143680,
+          "heapTotal": 85749760,
+          "heapUsed": 48942704,
+          "external": 8600803,
+          "arrayBuffers": 3970352
+        },
+        "cpu": {
+          "user": 11171000,
+          "system": 2968000
+        },
+        "loopP99Ms": 33.259519
+      },
+      "bytes": {
+        "read": 29707145,
+        "written": 1623521
+      }
+    },
+    {
+      "elapsedMs": 100130,
+      "server": {
+        "uptimeMs": 103065.118,
+        "cpu": {
+          "user": 7000000,
+          "system": 2937000
+        },
+        "memory": {
+          "rss": 108359680,
+          "heapTotal": 42143744,
+          "heapUsed": 26546176,
+          "external": 7137176,
+          "arrayBuffers": 2479893
+        },
+        "loopP99Ms": 32.555007,
+        "rooms": 105,
+        "timers": 202,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 210,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 210,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163708928,
+          "heapTotal": 85749760,
+          "heapUsed": 25387232,
+          "external": 8372379,
+          "arrayBuffers": 3741928
+        },
+        "cpu": {
+          "user": 12046000,
+          "system": 3218000
+        },
+        "loopP99Ms": 33.226751
+      },
+      "bytes": {
+        "read": 32873587,
+        "written": 1786076
+      }
+    },
+    {
+      "elapsedMs": 110139,
+      "server": {
+        "uptimeMs": 113073.48890000001,
+        "cpu": {
+          "user": 7672000,
+          "system": 3406000
+        },
+        "memory": {
+          "rss": 108777472,
+          "heapTotal": 42143744,
+          "heapUsed": 31485496,
+          "external": 7232688,
+          "arrayBuffers": 2575405
+        },
+        "loopP99Ms": 32.653311,
+        "rooms": 116,
+        "timers": 239,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 232,
+        "connections": 98,
+        "transports": 100,
+        "actionLimiterSeats": 232,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162242560,
+          "heapTotal": 85225472,
+          "heapUsed": 20411024,
+          "external": 7208278,
+          "arrayBuffers": 2577827
+        },
+        "cpu": {
+          "user": 13218000,
+          "system": 3578000
+        },
+        "loopP99Ms": 33.226751
+      },
+      "bytes": {
+        "read": 36156256,
+        "written": 1965801
+      }
+    },
+    {
+      "elapsedMs": 120146,
+      "server": {
+        "uptimeMs": 123081.33720000001,
+        "cpu": {
+          "user": 8140000,
+          "system": 3531000
+        },
+        "memory": {
+          "rss": 109064192,
+          "heapTotal": 43454464,
+          "heapUsed": 32805512,
+          "external": 7250390,
+          "arrayBuffers": 2593107
+        },
+        "loopP99Ms": 32.702463,
+        "rooms": 118,
+        "timers": 234,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 236,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 236,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 161898496,
+          "heapTotal": 85225472,
+          "heapUsed": 30353344,
+          "external": 7648627,
+          "arrayBuffers": 3018176
+        },
+        "cpu": {
+          "user": 13906000,
+          "system": 3953000
+        },
+        "loopP99Ms": 33.243135
+      },
+      "bytes": {
+        "read": 39270079,
+        "written": 2132209
+      }
+    },
+    {
+      "elapsedMs": 130151,
+      "server": {
+        "uptimeMs": 133086.04729999998,
+        "cpu": {
+          "user": 8297000,
+          "system": 3562000
+        },
+        "memory": {
+          "rss": 110063616,
+          "heapTotal": 44503040,
+          "heapUsed": 25382440,
+          "external": 7111190,
+          "arrayBuffers": 2453907
+        },
+        "loopP99Ms": 33.030143,
+        "rooms": 114,
+        "timers": 222,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 228,
+        "connections": 100,
+        "transports": 100,
+        "actionLimiterSeats": 228,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162299904,
+          "heapTotal": 85487616,
+          "heapUsed": 29239072,
+          "external": 7788326,
+          "arrayBuffers": 3157875
+        },
+        "cpu": {
+          "user": 14359000,
+          "system": 4125000
+        },
+        "loopP99Ms": 33.439743
+      },
+      "bytes": {
+        "read": 41887716,
+        "written": 2266118
+      }
+    },
+    {
+      "elapsedMs": 140162,
+      "server": {
+        "uptimeMs": 143095.8003,
+        "cpu": {
+          "user": 8625000,
+          "system": 3812000
+        },
+        "memory": {
+          "rss": 123760640,
+          "heapTotal": 57610240,
+          "heapUsed": 30730192,
+          "external": 7134147,
+          "arrayBuffers": 2476864
+        },
+        "loopP99Ms": 33.095679,
+        "rooms": 118,
+        "timers": 228,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 236,
+        "connections": 78,
+        "transports": 78,
+        "actionLimiterSeats": 236,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163065856,
+          "heapTotal": 85487616,
+          "heapUsed": 40947600,
+          "external": 8190267,
+          "arrayBuffers": 3559816
+        },
+        "cpu": {
+          "user": 15093000,
+          "system": 4312000
+        },
+        "loopP99Ms": 33.488895
+      },
+      "bytes": {
+        "read": 44065667,
+        "written": 2377890
+      }
+    },
+    {
+      "elapsedMs": 150176,
+      "server": {
+        "uptimeMs": 153111.3688,
+        "cpu": {
+          "user": 9047000,
+          "system": 3968000
+        },
+        "memory": {
+          "rss": 123822080,
+          "heapTotal": 57610240,
+          "heapUsed": 29349736,
+          "external": 7130969,
+          "arrayBuffers": 2473686
+        },
+        "loopP99Ms": 33.193983,
+        "rooms": 103,
+        "timers": 185,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 206,
+        "connections": 70,
+        "transports": 70,
+        "actionLimiterSeats": 206,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163184640,
+          "heapTotal": 85487616,
+          "heapUsed": 45686624,
+          "external": 8445671,
+          "arrayBuffers": 3815220
+        },
+        "cpu": {
+          "user": 16062000,
+          "system": 4515000
+        },
+        "loopP99Ms": 33.587199
+      },
+      "bytes": {
+        "read": 45879964,
+        "written": 2466887
+      }
+    },
+    {
+      "elapsedMs": 160188,
+      "server": {
+        "uptimeMs": 163123.0809,
+        "cpu": {
+          "user": 9125000,
+          "system": 4062000
+        },
+        "memory": {
+          "rss": 123580416,
+          "heapTotal": 57610240,
+          "heapUsed": 30636496,
+          "external": 7134066,
+          "arrayBuffers": 2476783
+        },
+        "loopP99Ms": 33.177599,
+        "rooms": 98,
+        "timers": 176,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 196,
+        "connections": 60,
+        "transports": 60,
+        "actionLimiterSeats": 196,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163278848,
+          "heapTotal": 85487616,
+          "heapUsed": 33092688,
+          "external": 8240526,
+          "arrayBuffers": 3610075
+        },
+        "cpu": {
+          "user": 16546000,
+          "system": 4687000
+        },
+        "loopP99Ms": 33.488895
+      },
+      "bytes": {
+        "read": 46927156,
+        "written": 2517316
+      }
+    },
+    {
+      "elapsedMs": 170209,
+      "server": {
+        "uptimeMs": 173143.54859999998,
+        "cpu": {
+          "user": 9203000,
+          "system": 4109000
+        },
+        "memory": {
+          "rss": 123604992,
+          "heapTotal": 32444416,
+          "heapUsed": 26686016,
+          "external": 7120678,
+          "arrayBuffers": 2463395
+        },
+        "loopP99Ms": 33.341439,
+        "rooms": 94,
+        "timers": 164,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 188,
+        "connections": 48,
+        "transports": 48,
+        "actionLimiterSeats": 188,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162836480,
+          "heapTotal": 85487616,
+          "heapUsed": 30130064,
+          "external": 8285118,
+          "arrayBuffers": 3654667
+        },
+        "cpu": {
+          "user": 16812000,
+          "system": 4781000
+        },
+        "loopP99Ms": 33.619967
+      },
+      "bytes": {
+        "read": 47623311,
+        "written": 2551179
+      }
+    },
+    {
+      "elapsedMs": 180225,
+      "server": {
+        "uptimeMs": 183158.72879999998,
+        "cpu": {
+          "user": 9390000,
+          "system": 4250000
+        },
+        "memory": {
+          "rss": 123617280,
+          "heapTotal": 32444416,
+          "heapUsed": 27063120,
+          "external": 7130022,
+          "arrayBuffers": 2472739
+        },
+        "loopP99Ms": 33.423359,
+        "rooms": 81,
+        "timers": 139,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 162,
+        "connections": 46,
+        "transports": 46,
+        "actionLimiterSeats": 162,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162738176,
+          "heapTotal": 85487616,
+          "heapUsed": 48736120,
+          "external": 8766660,
+          "arrayBuffers": 4136209
+        },
+        "cpu": {
+          "user": 17312000,
+          "system": 4859000
+        },
+        "loopP99Ms": 33.685503
+      },
+      "bytes": {
+        "read": 48679174,
+        "written": 2601799
+      }
+    },
+    {
+      "elapsedMs": 190239,
+      "server": {
+        "uptimeMs": 193173.23249999998,
+        "cpu": {
+          "user": 9640000,
+          "system": 4453000
+        },
+        "memory": {
+          "rss": 100335616,
+          "heapTotal": 34017280,
+          "heapUsed": 28012856,
+          "external": 7141909,
+          "arrayBuffers": 2484626
+        },
+        "loopP99Ms": 33.521663,
+        "rooms": 77,
+        "timers": 133,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 154,
+        "connections": 42,
+        "transports": 42,
+        "actionLimiterSeats": 154,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 163123200,
+          "heapTotal": 85487616,
+          "heapUsed": 41139808,
+          "external": 8650941,
+          "arrayBuffers": 4020490
+        },
+        "cpu": {
+          "user": 17578000,
+          "system": 5062000
+        },
+        "loopP99Ms": 33.783807
+      },
+      "bytes": {
+        "read": 49992706,
+        "written": 2669198
+      }
+    },
+    {
+      "elapsedMs": 200251,
+      "server": {
+        "uptimeMs": 203186.0545,
+        "cpu": {
+          "user": 9687000,
+          "system": 4500000
+        },
+        "memory": {
+          "rss": 99635200,
+          "heapTotal": 31395840,
+          "heapUsed": 27536392,
+          "external": 7207727,
+          "arrayBuffers": 2548984
+        },
+        "loopP99Ms": 33.882111,
+        "rooms": 65,
+        "timers": 117,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 130,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 130,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 162762752,
+          "heapTotal": 85487616,
+          "heapUsed": 25155696,
+          "external": 8453680,
+          "arrayBuffers": 3823229
+        },
+        "cpu": {
+          "user": 17593000,
+          "system": 5078000
+        },
+        "loopP99Ms": 33.914879
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 210256,
+      "server": {
+        "uptimeMs": 213190.6377,
+        "cpu": {
+          "user": 9687000,
+          "system": 4500000
+        },
+        "memory": {
+          "rss": 97800192,
+          "heapTotal": 31395840,
+          "heapUsed": 27984744,
+          "external": 7207727,
+          "arrayBuffers": 2548984
+        },
+        "loopP99Ms": 34.144255,
+        "rooms": 57,
+        "timers": 102,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 114,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 114,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 97636352,
+          "heapTotal": 20475904,
+          "heapUsed": 16335664,
+          "external": 7077563,
+          "arrayBuffers": 2447112
+        },
+        "cpu": {
+          "user": 17640000,
+          "system": 5125000
+        },
+        "loopP99Ms": 34.209791
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 220258,
+      "server": {
+        "uptimeMs": 223193.16199999998,
+        "cpu": {
+          "user": 9687000,
+          "system": 4500000
+        },
+        "memory": {
+          "rss": 98029568,
+          "heapTotal": 30609408,
+          "heapUsed": 27613416,
+          "external": 7206267,
+          "arrayBuffers": 2548984
+        },
+        "loopP99Ms": 34.439167,
+        "rooms": 55,
+        "timers": 98,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 110,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 110,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 97701888,
+          "heapTotal": 20475904,
+          "heapUsed": 16974832,
+          "external": 7108073,
+          "arrayBuffers": 2477622
+        },
+        "cpu": {
+          "user": 17640000,
+          "system": 5156000
+        },
+        "loopP99Ms": 34.471935
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 230263,
+      "server": {
+        "uptimeMs": 233197.709,
+        "cpu": {
+          "user": 9687000,
+          "system": 4515000
+        },
+        "memory": {
+          "rss": 97439744,
+          "heapTotal": 31133696,
+          "heapUsed": 28156680,
+          "external": 7206267,
+          "arrayBuffers": 2548984
+        },
+        "loopP99Ms": 34.603007,
+        "rooms": 39,
+        "timers": 66,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 78,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 78,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98623488,
+          "heapTotal": 20475904,
+          "heapUsed": 16690000,
+          "external": 7176000,
+          "arrayBuffers": 2545549
+        },
+        "cpu": {
+          "user": 17640000,
+          "system": 5156000
+        },
+        "loopP99Ms": 34.603007
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 240272,
+      "server": {
+        "uptimeMs": 243206.8582,
+        "cpu": {
+          "user": 9703000,
+          "system": 4515000
+        },
+        "memory": {
+          "rss": 92971008,
+          "heapTotal": 26152960,
+          "heapUsed": 19516736,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 34.766847,
+        "rooms": 35,
+        "timers": 58,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 70,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 70,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98111488,
+          "heapTotal": 19951616,
+          "heapUsed": 16920248,
+          "external": 7195319,
+          "arrayBuffers": 2564868
+        },
+        "cpu": {
+          "user": 17640000,
+          "system": 5156000
+        },
+        "loopP99Ms": 34.799615
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 250277,
+      "server": {
+        "uptimeMs": 253210.0913,
+        "cpu": {
+          "user": 9719000,
+          "system": 4515000
+        },
+        "memory": {
+          "rss": 93179904,
+          "heapTotal": 26415104,
+          "heapUsed": 19890080,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 34.865151,
+        "rooms": 30,
+        "timers": 48,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 60,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 60,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98213888,
+          "heapTotal": 19951616,
+          "heapUsed": 17124024,
+          "external": 7214622,
+          "arrayBuffers": 2584171
+        },
+        "cpu": {
+          "user": 17687000,
+          "system": 5171000
+        },
+        "loopP99Ms": 34.897919
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 260286,
+      "server": {
+        "uptimeMs": 263219.8705,
+        "cpu": {
+          "user": 9734000,
+          "system": 4515000
+        },
+        "memory": {
+          "rss": 93712384,
+          "heapTotal": 26152960,
+          "heapUsed": 19494424,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 34.963455,
+        "rooms": 24,
+        "timers": 36,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 48,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 48,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98701312,
+          "heapTotal": 21000192,
+          "heapUsed": 17351592,
+          "external": 7233947,
+          "arrayBuffers": 2603496
+        },
+        "cpu": {
+          "user": 17750000,
+          "system": 5171000
+        },
+        "loopP99Ms": 34.996223
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 270293,
+      "server": {
+        "uptimeMs": 273227.18809999997,
+        "cpu": {
+          "user": 9734000,
+          "system": 4531000
+        },
+        "memory": {
+          "rss": 93581312,
+          "heapTotal": 26415104,
+          "heapUsed": 19784984,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 35.094527,
+        "rooms": 23,
+        "timers": 34,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 46,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 46,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 99008512,
+          "heapTotal": 20475904,
+          "heapUsed": 17544552,
+          "external": 7317453,
+          "arrayBuffers": 2687002
+        },
+        "cpu": {
+          "user": 17765000,
+          "system": 5171000
+        },
+        "loopP99Ms": 35.094527
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 280300,
+      "server": {
+        "uptimeMs": 283235.5027,
+        "cpu": {
+          "user": 9750000,
+          "system": 4531000
+        },
+        "memory": {
+          "rss": 93712384,
+          "heapTotal": 26677248,
+          "heapUsed": 20083560,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 35.192831,
+        "rooms": 21,
+        "timers": 30,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 42,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 42,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 97583104,
+          "heapTotal": 20213760,
+          "heapUsed": 17763024,
+          "external": 7336757,
+          "arrayBuffers": 2706306
+        },
+        "cpu": {
+          "user": 17781000,
+          "system": 5171000
+        },
+        "loopP99Ms": 35.192831
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    },
+    {
+      "elapsedMs": 282928,
+      "server": {
+        "uptimeMs": 285863.13159999996,
+        "cpu": {
+          "user": 9765000,
+          "system": 4546000
+        },
+        "memory": {
+          "rss": 94343168,
+          "heapTotal": 26152960,
+          "heapUsed": 19660056,
+          "external": 7106646,
+          "arrayBuffers": 2449363
+        },
+        "loopP99Ms": 35.160063,
+        "rooms": 0,
+        "timers": 0,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 0,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 0,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 97624064,
+          "heapTotal": 20475904,
+          "heapUsed": 18031144,
+          "external": 7348901,
+          "arrayBuffers": 2718450
+        },
+        "cpu": {
+          "user": 17781000,
+          "system": 5171000
+        },
+        "loopP99Ms": 35.160063
+      },
+      "bytes": {
+        "read": 50123171,
+        "written": 2674275
+      }
+    }
+  ]
+}

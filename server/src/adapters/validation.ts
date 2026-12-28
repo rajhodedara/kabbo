@@ -29,7 +29,7 @@ export const joinRoomBodySchema = z
 
 export const clientActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_READY'), ready: z.boolean() }).strict(),
-  z.object({ type: z.literal('START_MATCH') }).strict(),
+  z.object({ type: z.literal('START_MATCH'), botCount: z.number().int().min(1).max(5).optional() }).strict(),
   z.object({ type: z.literal('INSPECT_INITIAL'), slotIndex: z.number().int().min(0).max(3) }).strict(),
   z.object({ type: z.literal('DISMISS_INSPECTION'), inspectionId: z.string().min(1).max(64) }).strict(),
   z.object({ type: z.literal('PEEK_DONE') }).strict(),

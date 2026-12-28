@@ -1,0 +1,7 @@
+{
+  "proxy": "Caddy",
+  "https": true,
+  "wss": true,
+  "fixtureOmitted": true,
+  "metricsBlockedByProxy": true
+}

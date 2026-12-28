@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "default_agent": "ui-lead",
+  "agents": {
+    "ui-lead": {
+      "description": "Coordinates UI improvements, applies code edits, and verifies builds",
+      "mode": "primary",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "muse", "effect": "allow" }
+      ]
+    },
+    "muse": {
+      "description": "UI/UX design critic specializing in layout, hierarchy, spacing, typography, and polish",
+      "mode": "subagent",
+      "model": "opencode/muse-ember-1.1-free",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" }
+      ]
+    }
+  }
+}

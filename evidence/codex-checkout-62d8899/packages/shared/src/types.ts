@@ -1,0 +1,106 @@
+export type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+
+export interface Card {
+  suit: Suit;
+  rank: Rank;
+}
+
+export type GamePhase =
+  | 'LOBBY'
+  | 'INITIAL_PEEK'
+  | 'PLAYING'
+  | 'FINAL_ROUND'
+  | 'FINAL_BURST_WAIT'
+  | 'ENDED';
+
+export interface ProjectedSlot {
+  slotIndex: number;
+  occupied: boolean;
+}
+
+export interface ProjectedPlayer {
+  id: string;
+  nickname: string;
+  connected: boolean;
+  ready: boolean;
+  abandoned: boolean;
+  isHost: boolean;
+  slots: ProjectedSlot[];
+  peekDone: boolean;
+}
+
+export interface ActiveInspection {
+  inspectionId: string;
+  card: Card;
+  source: 'INITIAL' | 'JACK' | 'QUEEN' | 'KING';
+  targetPlayerId: string;
+  slotIndex: number;
+  expiresAtMs: number;
+}
+
+export type BurstOpportunityState = 'UNCLAIMED' | 'CLAIMED_OPEN' | 'EXPIRED';
+
+export interface DiscardOpportunity {
+  discardId: string;
+  status: BurstOpportunityState;
+  card: Card;
+}
+
+export interface PendingTransfer {
+  transferId: string;
+  giverId: string;
+  receiverId: string;
+  targetSlotIndex: number;
+  deadlineMs: number;
+}
+
+export interface PlayerScoreResult {
+  playerId: string;
+  nickname: string;
+  score: number;
+  cards: Card[];
+  isWinner: boolean;
+  isCaller: boolean;
+}
+
+export interface MatchResults {
+  winners: string[];
+  players: PlayerScoreResult[];
+  callerId: string | null;
+  outcome?: 'NORMAL' | 'FORFEIT' | 'NO_WINNER';
+}
+
+export interface PendingPowerState {
+  powerType: 'JACK' | 'QUEEN' | 'KING';
+  stage: 'SELECT_TARGET' | 'KING_DECISION';
+  targetPlayerId?: string;
+  targetSlotIndex?: number;
+}
+
+export interface ProjectedGameState {
+  roomCode: string;
+  matchId: number;
+  turnId: number;
+  stateRevision: number;
+  phase: GamePhase;
+  serverNowMs: number;
+  viewerId: string;
+  players: ProjectedPlayer[];
+  drawCount: number;
+  topDiscard: Card | null;
+  myPendingDraw: Card | null;
+  myPendingPower: PendingPowerState | null;
+  currentTurnPlayerId: string | null;
+  peekDeadlineMs: number | null;
+  turnDeadlineMs: number | null;
+  preDrawLockUntilMs: number | null;
+  postActionDeadlineMs: number | null;
+  finalBurstDeadlineMs: number | null;
+  kabboCallerId: string | null;
+  rematchOptIns: string[];
+  opportunity: DiscardOpportunity | null;
+  pendingTransfer: PendingTransfer | null;
+  activeInspections: ActiveInspection[];
+  results: MatchResults | null;
+}

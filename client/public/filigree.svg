@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100">
+  <defs>
+    <g id="wing" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M173 52C126 15 68 67 6 50Q48 75 104 58C122 51 156 43 160 60C164 78 128 73 137 59Q141 55 146 61"/>
+      <path d="M90 41Q130 40 145 31C165 18 157 7 148 13Q142 18 150 20M173 60Q160 90 121 75"/>
+      <path d="m100 37 24 -9 -14 10z" fill="currentColor"/>
+    </g>
+  </defs>
+  <use href="#wing"/><use href="#wing" transform="translate(400) scale(-1 1)"/>
+  <path fill="currentColor" d="M200 13C191 29 165 43 177 60Q185 70 198 58L191 77H209L202 58Q215 70 223 60C235 43 209 29 200 13Z"/>
+</svg>

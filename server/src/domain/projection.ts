@@ -54,6 +54,7 @@ export function projectStateForPlayer(
     viewerId,
     players: state.players.map((p) => ({
       id: p.id,
+      ...(p.isBot ? { isBot: true } : {}),
       nickname: p.nickname,
       connected: p.connected,
       ready: p.ready,

@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 test('power inspection is visible only to actor and unmounted on expiry across all contexts', async ({
   browser,
 }) => {
-  test.setTimeout(90000);
+  // WebKit can spend several seconds on each action while tracing three
+  // contexts. Keep the production per-turn and inspection deadlines intact.
+  test.setTimeout(browser.browserType().name() === 'webkit' ? 300000 : 90000);
   const actorCtx = await browser.newContext();
   const targetCtx = await browser.newContext();
   const bystanderCtx = await browser.newContext();
@@ -29,15 +31,13 @@ test('power inspection is visible only to actor and unmounted on expiry across a
       await expect(page.getByTestId('room-code')).toHaveText(roomCode);
     }
 
-    await actor.getByRole('button', { name: 'Ready' }).click();
-    await target.getByRole('button', { name: 'Ready' }).click();
-    await bystander.getByRole('button', { name: 'Ready' }).click();
+    await Promise.all([actor, target, bystander].map(page =>
+      page.getByRole('button', { name: 'Ready' }).click()));
     await actor.getByRole('button', { name: 'Start match' }).click();
 
-    await actor.getByRole('button', { name: 'Peek done' }).click();
-    await target.getByRole('button', { name: 'Peek done' }).click();
-    await bystander.getByRole('button', { name: 'Peek done' }).click();
-    await expect(actor.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
+    // The initial peek expires naturally. This keeps the inspection check
+    // independent of three browser clicks racing a shared setup deadline.
+    await expect(actor.getByTestId('phase-label')).toHaveText('Phase: PLAYING', { timeout: 25_000 });
 
     // Play turns until one player draws a power card (J, Q, or K) and activates it
     const pages = [

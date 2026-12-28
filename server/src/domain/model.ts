@@ -24,6 +24,7 @@ export interface InternalSlot {
 }
 
 export interface InternalPlayer {
+  isBot?: boolean;
   id: string;
   nickname: string;
   joinedOrder: number;
@@ -89,7 +90,7 @@ export type Command =
   | { type: 'EXPIRE_RESERVATION'; playerId: string }
   | { type: 'SET_CONNECTED'; playerId: string; connected: boolean }
   | { type: 'SET_READY'; playerId: string; ready: boolean }
-  | { type: 'START_MATCH'; playerId: string }
+  | { type: 'START_MATCH'; playerId: string; botCount?: number | undefined }
   | { type: 'INSPECT_INITIAL'; playerId: string; slotIndex: number; inspectionId: string }
   | { type: 'DISMISS_INSPECTION'; playerId: string; inspectionId: string }
   | { type: 'PEEK_DONE'; playerId: string }

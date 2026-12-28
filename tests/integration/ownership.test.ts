@@ -35,18 +35,14 @@ describe('M6 ownership & reconnect integration', () => {
     sockets.push(s1);
     await new Promise((r) => s1.once('bind', r));
 
-    let kickedReason = '';
-    s1.on('kicked', (p: { reason: string }) => {
-      kickedReason = p.reason;
-    });
+    const kicked = new Promise<{ reason: string }>(resolve => s1.once('kicked', resolve));
 
     const s2 = ioClient(baseUrl, {
       auth: { roomCode: host.roomCode, playerId: host.playerId, sessionToken: host.sessionToken },
     });
     sockets.push(s2);
-    const bind2 = await new Promise<{ state: ProjectedGameState }>((resolve) =>
-      s2.once('bind', resolve),
-    );
+    const bound = new Promise<{ state: ProjectedGameState }>(resolve => s2.once('bind', resolve));
+    const [{ reason: kickedReason }, bind2] = await Promise.all([kicked, bound]);
 
     expect(kickedReason).toBe('REPLACED_BY_NEW_CONNECTION');
     expect(bind2.state.players.find((p) => p.id === host.playerId)?.connected).toBe(true);

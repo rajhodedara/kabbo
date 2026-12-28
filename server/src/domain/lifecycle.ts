@@ -170,7 +170,7 @@ export function abandonPlayers(
     ? nextPlayers
     : (() => {
         const candidate = [...nextPlayers]
-          .filter((p) => !p.abandoned && p.connected)
+          .filter((p) => !p.abandoned && p.connected && !p.isBot)
           .sort((a, b) => a.joinedOrder - b.joinedOrder)[0];
         if (!candidate) return nextPlayers;
         return nextPlayers.map((p) =>

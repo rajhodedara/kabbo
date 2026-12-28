@@ -20,6 +20,7 @@ export interface ProjectedSlot {
 }
 
 export interface ProjectedPlayer {
+  isBot?: boolean;
   id: string;
   nickname: string;
   connected: boolean;

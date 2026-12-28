@@ -28,6 +28,9 @@ export function endMatch(state: InternalGameState): InternalGameState {
     ...state,
     stateRevision: state.stateRevision + 1,
     phase: 'ENDED',
+    // Keep the bot roster atomic even if the host immediately requests a rematch.
+    players: state.players.map(p => p.isBot ? { ...p, ready: true } : p),
+    rematchOptIns: state.players.filter(p => p.isBot && !p.abandoned).map(p => p.id),
     drawPile: extraReturned.length > 0 ? [...state.drawPile, ...extraReturned] : state.drawPile,
     currentTurnPlayerId: null,
     turnDeadlineMs: null,

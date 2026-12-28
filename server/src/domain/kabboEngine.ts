@@ -363,15 +363,33 @@ export function apply(
       let participatingPlayers: InternalPlayer[];
       if (settled.phase === 'LOBBY') {
         if (!caller.isHost) return reject(settled, 'NOT_HOST');
-        if (settled.players.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
+        const count = command.botCount ?? 0;
+        if (!Number.isInteger(count) || count < 0 || count > 5 ||
+            settled.players.length + count > settled.config.maxPlayers) {
+          return reject(settled, 'INVALID_PAYLOAD');
+        }
+        if (settled.players.length + count < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
         if (settled.players.some((p) => !p.connected)) {
           return reject(settled, 'PLAYERS_DISCONNECTED');
         }
-        if (settled.players.some((p) => !p.ready)) {
+        // Starting solo explicitly confirms the host's readiness.
+        if (settled.players.some((p) => !p.ready) && !(count && settled.players.length === 1)) {
           return reject(settled, 'PLAYERS_NOT_READY');
         }
-        participatingPlayers = settled.players;
+        participatingPlayers = [...settled.players];
+        const names = ['Roxy', 'Milo', 'Vega', 'Cleo', 'Dante', 'Jade', 'Rico', 'Luna'];
+        const available = names.filter(name => !settled.players.some(p => p.nickname.toLowerCase() === name.toLowerCase()));
+        for (let i = 0; i < count; i++) {
+          const nickname = available.splice(randomInt(available.length), 1)[0]!;
+          participatingPlayers.push({
+            id: 'bot-' + nickname.toLowerCase(), nickname, isBot: true,
+            joinedOrder: participatingPlayers.length, connected: true, ready: true,
+            abandoned: false, isHost: false, graceDeadlineMs: null, slots: [],
+            initialPeeksUsed: 0, inspectedInitialSlots: [], peekDone: false,
+          });
+        }
       } else {
+        if (command.botCount !== undefined) return reject(settled, 'INVALID_PHASE');
         // Rematch from ENDED: only connected, ready, explicitly opted-in seats enter
         const eligible = settled.players
           .filter(
@@ -384,7 +402,8 @@ export function apply(
           .sort((a, b) => a.joinedOrder - b.joinedOrder);
         if (eligible.length < 2) return reject(settled, 'MIN_PLAYERS_REQUIRED');
         const prevHostEligible = eligible.find((p) => p.isHost);
-        const startAuthority = prevHostEligible ?? eligible[0]!;
+        const startAuthority = prevHostEligible ?? eligible.find(p => !p.isBot);
+        if (!startAuthority) return reject(settled, 'NOT_HOST');
         if (caller.id !== startAuthority.id) return reject(settled, 'NOT_HOST');
         participatingPlayers = eligible.map((p, idx) => ({
           ...p,

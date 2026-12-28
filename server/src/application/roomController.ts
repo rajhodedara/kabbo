@@ -1,3 +1,4 @@
+import { TableBot, thinkTime } from './tableBot.js';
 import {
   LIMITS,
   type ActionAck,
@@ -65,11 +66,31 @@ export class RoomController {
   private wakeGeneration = 0;
   private lastStampedAt = 0;
   private nextIngressSeq = 0;
+  private queuedActions = 0;
+  private queuedTasks = 0;
   private disposed = false;
   private corrupted = false;
+  private readonly bots = new Map<string, TableBot>();
+  private readonly botTimers = new Map<string, { key: string; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly deps: RoomControllerDeps) {
     this.state = createInitialLobbyState(deps.roomCode, deps.config);
+  }
+
+  operationalCounts() {
+    return {
+      timers: Number(this.wakeTimer !== null) + this.botTimers.size,
+      queuedActions: this.queuedActions,
+      queuedTasks: this.queuedTasks,
+    };
+  }
+
+  private schedule<T>(run: () => T): Promise<T> {
+    this.queuedTasks++;
+    return this.queue.then(() => {
+      this.queuedTasks--;
+      return run();
+    });
   }
 
   private stampNow(): number {
@@ -154,7 +175,7 @@ export class RoomController {
       return Promise.resolve({ accepted: false, reason: 'UNAUTHORIZED' });
     }
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (this.disposed || this.corrupted) {
         return { accepted: false, reason: 'UNAUTHORIZED' as ReasonCode };
       }
@@ -179,7 +200,7 @@ export class RoomController {
   enqueueInternal(command: Command): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (this.disposed || this.corrupted) return;
       const prevState = this.state;
       const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
@@ -196,7 +217,7 @@ export class RoomController {
       return Promise.reject(new Error('ROOM_DISPOSED'));
     }
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (this.disposed || this.corrupted) {
         this.deps.onKickSocket(socketId, 'ROOM_DISPOSED');
         throw new Error('ROOM_DISPOSED');
@@ -266,7 +287,7 @@ export class RoomController {
   unbindSocket(socketId: string): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (this.disposed || this.corrupted) return;
       const playerId = this.playerBySocket.get(socketId);
       if (!playerId) return;
@@ -289,7 +310,11 @@ export class RoomController {
     return safe;
   }
 
-  enqueueAction(socketId: string, envelope: ActionEnvelope): Promise<ActionAck> {
+  enqueueAction(
+    socketId: string,
+    envelope: ActionEnvelope,
+    recordQueueWait?: (ms: number) => void,
+  ): Promise<ActionAck> {
     if (this.disposed || this.corrupted) {
       return Promise.resolve({
         requestId: envelope.requestId,
@@ -299,8 +324,21 @@ export class RoomController {
         stateRevision: this.state.stateRevision,
       });
     }
+    if (this.queuedActions >= 128) {
+      return Promise.resolve({
+        requestId: envelope.requestId,
+        matchId: envelope.matchId,
+        accepted: false,
+        reason: 'RATE_LIMITED',
+        stateRevision: this.state.stateRevision,
+      });
+    }
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const enqueuedAt = performance.now();
+    this.queuedActions++;
+    const task = this.schedule(() => {
+      this.queuedActions--;
+      recordQueueWait?.(performance.now() - enqueuedAt);
       if (this.disposed || this.corrupted) {
         return {
           requestId: envelope.requestId,
@@ -446,7 +484,7 @@ export class RoomController {
   expireReservation(playerId: string): Promise<void> {
     if (this.disposed || this.corrupted) return Promise.resolve();
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (this.disposed || this.corrupted) return;
       if (this.hasBoundEver.has(playerId) || this.state.phase !== 'LOBBY') return;
       const prevState = this.state;
@@ -465,6 +503,7 @@ export class RoomController {
 
   dispose(): void {
     this.disposed = true;
+    this.resetBots();
     this.wakeGeneration++;
     if (this.wakeTimer) {
       clearTimeout(this.wakeTimer);
@@ -531,10 +570,13 @@ export class RoomController {
       }
     }
 
+    if (nextState.matchId !== prevState.matchId) this.resetBots();
     this.rescheduleWake();
     if (nextState !== prevState) {
       this.deps.onStateSettled?.(nextState);
     }
+
+    if (!this.disposed) this.scheduleBots();
 
     if (accepted) {
       this.broadcastState(events);
@@ -551,6 +593,45 @@ export class RoomController {
             ]
           : [];
       this.broadcastState(settledEvents);
+    }
+  }
+
+  private resetBots() {
+    for (const { timer } of this.botTimers.values()) clearTimeout(timer);
+    this.botTimers.clear();
+    this.bots.clear();
+  }
+
+  private scheduleBots() {
+    for (const player of this.state.players) {
+      if (!player.isBot) continue;
+      const id = player.id;
+      const bot = this.bots.get(id) ?? new TableBot(player.joinedOrder);
+      this.bots.set(id, bot);
+      const view = this.getSnapshot(id);
+      const command = bot.decide(view);
+      const pending = this.botTimers.get(id);
+      const key = JSON.stringify([view.matchId, view.turnId, command]);
+      // Other seats can act while this bot thinks. Keep its original reaction
+      // time unless the available move has changed.
+      if (pending?.key === key) continue;
+      if (pending) clearTimeout(pending.timer);
+      this.botTimers.delete(id);
+      if (!command) continue;
+
+      const timer = setTimeout(() => {
+        const at = this.stampNow();
+        this.queue = this.schedule(() => {
+          if (this.disposed || this.botTimers.get(id)?.timer !== timer) return;
+          this.botTimers.delete(id);
+          const prev = this.state;
+          const before = projectStateForPlayer(prev, id, at);
+          const result = apply(prev, command, at, this.deps.randomInt);
+          bot.record(command, before, result.accepted);
+          this.commitTransition(prev, result.state, result.accepted, result.events);
+        }).catch(err => this.handleQueueError(err));
+      }, thinkTime(command, view, this.deps.randomInt(480)));
+      this.botTimers.set(id, { key, timer });
     }
   }
 
@@ -586,7 +667,7 @@ export class RoomController {
       case 'SET_READY':
         return { type: 'SET_READY', playerId, ready: a.ready };
       case 'START_MATCH':
-        return { type: 'START_MATCH', playerId };
+        return { type: 'START_MATCH', playerId, botCount: a.botCount };
       case 'INSPECT_INITIAL':
         return {
           type: 'INSPECT_INITIAL',
@@ -662,7 +743,7 @@ export class RoomController {
   private enqueueWake(expectedGen: number, expectedMatchId: number): void {
     if (this.disposed || this.corrupted) return;
     const stampedAt = this.stampNow();
-    const task = this.queue.then(() => {
+    const task = this.schedule(() => {
       if (
         this.disposed ||
         this.corrupted ||

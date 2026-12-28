@@ -1,4 +1,7 @@
 import React, { useRef } from 'react';
+import type { ActiveInspection } from '@kabbo/shared';
+import { formatCardLabel } from '../state/view';
+import { PlayingCard } from './PlayingCard';
 
 export interface TableSlot {
   slotIndex: number;
@@ -7,24 +10,33 @@ export interface TableSlot {
 
 export interface PlayerHandProps {
   playerId: string;
+  inspections?: ActiveInspection[];
+  playerName?: string;
   slots: TableSlot[];
   abandoned: boolean;
   onSelectSlot: (playerId: string, slotIndex: number) => void;
   compact?: boolean;
+  /** `row` is the hero hand; `grid` is the compact opponent formation. */
+  layout?: 'grid' | 'row';
   gestureScopeKey?: string;
   claimedVacancySlotIndex?: number | null;
+  isSlotTargetable?: (playerId: string, slotIndex: number) => boolean;
 }
 
 const SCROLL_THRESHOLD_PX = 8;
 
 export const PlayerHand: React.FC<PlayerHandProps> = ({
   playerId,
+  inspections = [],
+  playerName,
   slots,
   abandoned,
   onSelectSlot,
   compact = false,
+  layout = 'grid',
   gestureScopeKey = 'default',
   claimedVacancySlotIndex = null,
+  isSlotTargetable,
 }) => {
   const pointerStartRef = useRef<{
     x: number;
@@ -79,33 +91,47 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
     const cancelled = scrolledRef.current;
     scrolledRef.current = false;
     if (!isTargetable(slot)) return;
-    if (e.detail !== 0 && (cancelled || !start ||
-        start.scopeKey !== gestureScopeKey || start.slotIndex !== slot.slotIndex)) {
+    if (
+      e.detail !== 0 &&
+      (cancelled ||
+        !start ||
+        start.scopeKey !== gestureScopeKey ||
+        start.slotIndex !== slot.slotIndex)
+    ) {
       return;
     }
     onSelectSlot(playerId, slot.slotIndex);
   };
 
+  const ownerLabel = playerName ?? playerId;
+
   const renderSlotButton = (slot: TableSlot, isPenalty: boolean) => {
+    const inspection = inspections.find(i => i.slotIndex === slot.slotIndex);
     const testId = `${playerId}-${slot.slotIndex}`;
     const targetable = isTargetable(slot);
+    const claimed = claimedVacancySlotIndex === slot.slotIndex;
+    const highlighted = targetable && isSlotTargetable ? isSlotTargetable(playerId, slot.slotIndex) : false;
+    const positionLabel = isPenalty ? `penalty card ${slot.slotIndex + 1}` : `card ${slot.slotIndex + 1}`;
     const label = slot.occupied
-      ? `${playerId} slot ${slot.slotIndex}${isPenalty ? ' penalty' : ''}`
-      : claimedVacancySlotIndex === slot.slotIndex
-        ? `${playerId} slot ${slot.slotIndex} claimed vacancy`
-        : `${playerId} slot ${slot.slotIndex} empty`;
+      ? `${ownerLabel}, ${positionLabel}, face down`
+      : claimed
+        ? `${ownerLabel}, ${positionLabel}, claimed vacancy`
+        : `${ownerLabel}, ${positionLabel}, empty`;
 
     return (
       <button
         key={slot.slotIndex}
         type="button"
         data-testid={testId}
-        aria-label={label}
+        aria-label={inspection ? label.replace('face down', formatCardLabel(inspection.card)) : label}
         disabled={!targetable}
         className={[
           'kabbo-slot',
           isPenalty ? 'kabbo-slot--penalty' : 'kabbo-slot--base',
           slot.occupied ? 'kabbo-slot--occupied' : 'kabbo-slot--empty',
+          claimed ? 'kabbo-slot--claimed-vacancy' : '',
+          highlighted ? 'kabbo-slot--targetable' : '',
+          inspection ? 'kabbo-slot--inspected' : '',
           compact ? 'kabbo-slot--compact' : '',
         ]
           .filter(Boolean)
@@ -115,16 +141,22 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
         onPointerCancel={handlePointerCancel}
         onClick={(e) => handleClick(slot, e)}
       >
-        <span className="kabbo-slot__index">{slot.slotIndex}</span>
-        <span className="kabbo-slot__state" aria-hidden="true">
-          {slot.occupied ? '■' : '·'}
-        </span>
+        {inspection && <span className="kabbo-sr-only" data-testid="inspection-face">{formatCardLabel(inspection.card)}</span>}
+        <PlayingCard
+          card={inspection?.card ?? null}
+          occupied={slot.occupied}
+          claimedVacancy={claimed}
+          slotIndex={highlighted || claimed ? slot.slotIndex : null}
+        />
       </button>
     );
   };
 
   return (
-    <div className="kabbo-hand" data-testid={`hand-${playerId}`}>
+    <div
+      className={`kabbo-hand kabbo-hand--${layout}`}
+      data-testid={`hand-${playerId}`}
+    >
       <div className="kabbo-hand__base-grid">
         {baseSlots.map((slot) => renderSlotButton(slot, false))}
       </div>
@@ -133,7 +165,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
           className="kabbo-hand__penalty-strip"
           data-testid={`penalty-strip-${playerId}`}
           role="region"
-          aria-label={`${playerId} penalty cards (${penaltySlots.length})`}
+          aria-label={`${ownerLabel} penalty cards (${penaltySlots.length})`}
           onScroll={() => {
             scrolledRef.current = true;
           }}

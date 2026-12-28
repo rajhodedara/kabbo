@@ -2,7 +2,7 @@ import type { GamePhase } from './types.js';
 
 export type ClientAction =
   | { type: 'SET_READY'; ready: boolean }
-  | { type: 'START_MATCH' }
+  | { type: 'START_MATCH'; botCount?: number | undefined }
   | { type: 'INSPECT_INITIAL'; slotIndex: number }
   | { type: 'DISMISS_INSPECTION'; inspectionId: string }
   | { type: 'PEEK_DONE' }

@@ -1,0 +1,657 @@
+{
+  "config": {
+    "rooms": 2,
+    "players": 4,
+    "minutes": 0.25,
+    "rttMs": 0,
+    "jitterMs": 0,
+    "churn": false
+  },
+  "node": "v26.13.0",
+  "sent": 123,
+  "accepted": 104,
+  "acceptedPenalties": 17,
+  "expectedRejections": 2,
+  "unexpectedRejections": 0,
+  "unexpectedAcks": 0,
+  "transportFailures": 0,
+  "timeouts": 0,
+  "missingVisible": 0,
+  "stalledRooms": 0,
+  "ackMs": {
+    "count": 123,
+    "p50": 4,
+    "p95": 8,
+    "p99": 11
+  },
+  "visibleMs": {
+    "count": 121,
+    "p50": 3,
+    "p95": 6,
+    "p99": 8
+  },
+  "passed": true,
+  "queueMs": {
+    "count": 123,
+    "p50": 1,
+    "p95": 1,
+    "p99": 1
+  },
+  "errors": [],
+  "missingWorkload": [],
+  "coverage": {
+    "SET_READY": 8,
+    "START_MATCH": 2,
+    "INSPECT_INITIAL": 16,
+    "PEEK_DONE": 8,
+    "DRAW": 20,
+    "USE_POWER": 4,
+    "POWER_INSPECT": 4,
+    "BURST_ATTEMPT": 20,
+    "END_TURN": 20,
+    "EXCHANGE_DRAWN": 11,
+    "DISCARD_DRAWN": 5,
+    "KING_SWAP": 2,
+    "TRANSFER_CARD": 1
+  },
+  "perRoom": [
+    {
+      "turns": 10,
+      "completedMatches": 0,
+      "rematches": 0,
+      "replacements": 1
+    },
+    {
+      "turns": 10,
+      "completedMatches": 0,
+      "rematches": 0,
+      "replacements": 1
+    }
+  ],
+  "bytes": {
+    "read": 1031655,
+    "written": 24582
+  },
+  "returnedToBaseline": true,
+  "invariantFailures": 0,
+  "peakRssBytes": 111554560,
+  "hostRssFraction": null,
+  "samples": [
+    {
+      "elapsedMs": 23,
+      "server": {
+        "uptimeMs": 3346.1082,
+        "cpu": {
+          "user": 93000,
+          "system": 31000
+        },
+        "memory": {
+          "rss": 105467904,
+          "heapTotal": 31133696,
+          "heapUsed": 17332736,
+          "external": 7030950,
+          "arrayBuffers": 2310187
+        },
+        "maxRssBytes": 105951232,
+        "loopP99Ms": 23.625727,
+        "rooms": 0,
+        "timers": 0,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 0,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 0,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 94969856,
+          "heapTotal": 21106688,
+          "heapUsed": 12550320,
+          "external": 7064286,
+          "arrayBuffers": 2435939
+        },
+        "cpu": {
+          "user": 781000,
+          "system": 343000
+        },
+        "loopP99Ms": 0.000511
+      },
+      "bytes": {
+        "read": 0,
+        "written": 0
+      }
+    },
+    {
+      "elapsedMs": 10034,
+      "server": {
+        "uptimeMs": 13359.8819,
+        "cpu": {
+          "user": 312000,
+          "system": 156000
+        },
+        "memory": {
+          "rss": 110063616,
+          "heapTotal": 34803712,
+          "heapUsed": 22427264,
+          "external": 7047468,
+          "arrayBuffers": 2390193
+        },
+        "maxRssBytes": 110649344,
+        "loopP99Ms": 33.013759,
+        "rooms": 2,
+        "timers": 10,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 8,
+        "transports": 8,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98340864,
+          "heapTotal": 24932352,
+          "heapUsed": 17072592,
+          "external": 7154125,
+          "arrayBuffers": 2523690
+        },
+        "cpu": {
+          "user": 1296000,
+          "system": 515000
+        },
+        "loopP99Ms": 36.143103
+      },
+      "bytes": {
+        "read": 779626,
+        "written": 19723
+      }
+    },
+    {
+      "elapsedMs": 20044,
+      "server": {
+        "uptimeMs": 23369.8141,
+        "cpu": {
+          "user": 406000,
+          "system": 218000
+        },
+        "memory": {
+          "rss": 110436352,
+          "heapTotal": 34803712,
+          "heapUsed": 25512256,
+          "external": 7052375,
+          "arrayBuffers": 2395100
+        },
+        "maxRssBytes": 110649344,
+        "loopP99Ms": 32.669695,
+        "rooms": 2,
+        "timers": 10,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98930688,
+          "heapTotal": 24932352,
+          "heapUsed": 15960960,
+          "external": 7096180,
+          "arrayBuffers": 2465745
+        },
+        "cpu": {
+          "user": 1437000,
+          "system": 578000
+        },
+        "loopP99Ms": 33.112063
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 30052,
+      "server": {
+        "uptimeMs": 33377.793699999995,
+        "cpu": {
+          "user": 578000,
+          "system": 265000
+        },
+        "memory": {
+          "rss": 96190464,
+          "heapTotal": 20910080,
+          "heapUsed": 18927856,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.604159,
+        "rooms": 2,
+        "timers": 9,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 98701312,
+          "heapTotal": 24932352,
+          "heapUsed": 16704784,
+          "external": 7195663,
+          "arrayBuffers": 2565212
+        },
+        "cpu": {
+          "user": 1515000,
+          "system": 609000
+        },
+        "loopP99Ms": 32.653311
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 40056,
+      "server": {
+        "uptimeMs": 43382.8145,
+        "cpu": {
+          "user": 578000,
+          "system": 265000
+        },
+        "memory": {
+          "rss": 96460800,
+          "heapTotal": 21172224,
+          "heapUsed": 19166608,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.571391,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 90185728,
+          "heapTotal": 16805888,
+          "heapUsed": 14944440,
+          "external": 7099118,
+          "arrayBuffers": 2468667
+        },
+        "cpu": {
+          "user": 1578000,
+          "system": 640000
+        },
+        "loopP99Ms": 32.653311
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 50068,
+      "server": {
+        "uptimeMs": 53394.7294,
+        "cpu": {
+          "user": 609000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 96722944,
+          "heapTotal": 21172224,
+          "heapUsed": 19388368,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.505855,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 91500544,
+          "heapTotal": 18116608,
+          "heapUsed": 15122184,
+          "external": 7114358,
+          "arrayBuffers": 2483907
+        },
+        "cpu": {
+          "user": 1625000,
+          "system": 671000
+        },
+        "loopP99Ms": 32.636927
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 60088,
+      "server": {
+        "uptimeMs": 63412.868599999994,
+        "cpu": {
+          "user": 640000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 96903168,
+          "heapTotal": 21434368,
+          "heapUsed": 19593824,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.505855,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 90988544,
+          "heapTotal": 16543744,
+          "heapUsed": 14953736,
+          "external": 7122441,
+          "arrayBuffers": 2491990
+        },
+        "cpu": {
+          "user": 1656000,
+          "system": 703000
+        },
+        "loopP99Ms": 32.604159
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 70091,
+      "server": {
+        "uptimeMs": 73417.8193,
+        "cpu": {
+          "user": 656000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 97239040,
+          "heapTotal": 21958656,
+          "heapUsed": 19027432,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.505855,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 91136000,
+          "heapTotal": 16543744,
+          "heapUsed": 15203960,
+          "external": 7207523,
+          "arrayBuffers": 2577072
+        },
+        "cpu": {
+          "user": 1687000,
+          "system": 734000
+        },
+        "loopP99Ms": 32.555007
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 80096,
+      "server": {
+        "uptimeMs": 83422.2666,
+        "cpu": {
+          "user": 656000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 97501184,
+          "heapTotal": 22220800,
+          "heapUsed": 19244688,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.522239,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 91406336,
+          "heapTotal": 17592320,
+          "heapUsed": 15444056,
+          "external": 7227020,
+          "arrayBuffers": 2596569
+        },
+        "cpu": {
+          "user": 1687000,
+          "system": 750000
+        },
+        "loopP99Ms": 32.604159
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 90102,
+      "server": {
+        "uptimeMs": 93428.80290000001,
+        "cpu": {
+          "user": 671000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 97730560,
+          "heapTotal": 22482944,
+          "heapUsed": 19457312,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.522239,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 92393472,
+          "heapTotal": 17330176,
+          "heapUsed": 15718208,
+          "external": 7246519,
+          "arrayBuffers": 2616068
+        },
+        "cpu": {
+          "user": 1703000,
+          "system": 765000
+        },
+        "loopP99Ms": 32.604159
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 100111,
+      "server": {
+        "uptimeMs": 103436.4038,
+        "cpu": {
+          "user": 671000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 97968128,
+          "heapTotal": 22482944,
+          "heapUsed": 19673528,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.538623,
+        "rooms": 2,
+        "timers": 2,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 8,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 8,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 91934720,
+          "heapTotal": 16805888,
+          "heapUsed": 15938928,
+          "external": 7266041,
+          "arrayBuffers": 2635590
+        },
+        "cpu": {
+          "user": 1750000,
+          "system": 765000
+        },
+        "loopP99Ms": 32.636927
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    },
+    {
+      "elapsedMs": 105942,
+      "server": {
+        "uptimeMs": 109267.62240000001,
+        "cpu": {
+          "user": 718000,
+          "system": 296000
+        },
+        "memory": {
+          "rss": 98119680,
+          "heapTotal": 21696512,
+          "heapUsed": 19149256,
+          "external": 7041046,
+          "arrayBuffers": 2383763
+        },
+        "maxRssBytes": 111554560,
+        "loopP99Ms": 32.620543,
+        "rooms": 0,
+        "timers": 0,
+        "queuedActions": 0,
+        "queuedTasks": 0,
+        "sessions": 0,
+        "connections": 0,
+        "transports": 0,
+        "actionLimiterSeats": 0,
+        "syncLimiterSeats": 0,
+        "invariantFailures": 0,
+        "loadMode": true
+      },
+      "generator": {
+        "memory": {
+          "rss": 92200960,
+          "heapTotal": 16805888,
+          "heapUsed": 15980392,
+          "external": 7338854,
+          "arrayBuffers": 2708403
+        },
+        "cpu": {
+          "user": 1781000,
+          "system": 765000
+        },
+        "loopP99Ms": 32.718847
+      },
+      "bytes": {
+        "read": 1031655,
+        "written": 24582
+      }
+    }
+  ]
+}
