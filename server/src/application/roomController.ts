@@ -1,4 +1,6 @@
 import { TableBot, thinkTime } from './tableBot.js';
+import { describeTableMove } from './tableMoves.js';
+import type { TableMove } from '@kabbo/shared';
 import {
   type ActionAck,
   type ActionEnvelope,
@@ -98,8 +100,8 @@ export class RoomController {
     return this.state.config;
   }
 
-  getSnapshot(viewerId: string): ProjectedGameState {
-    return projectStateForPlayer(this.state, viewerId, this.deps.now());
+  getSnapshot(viewerId: string, now = this.deps.now()): ProjectedGameState {
+    return projectStateForPlayer(this.state, viewerId, now);
   }
 
   getNextActionSeq(playerId: string): number {
@@ -184,7 +186,7 @@ export class RoomController {
       if (this.disposed || this.corrupted) return;
       const prevState = this.state;
       const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
-      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events, command, transition.reason);
     });
     const safe = task.catch((err) => this.handleQueueError(err));
     this.queue = safe;
@@ -253,7 +255,7 @@ export class RoomController {
         this.deps.randomInt,
       );
       this.commitTransition(prevState, transition.state, true, transition.events);
-      return projectStateForPlayer(this.state, playerId, this.deps.now());
+      return this.getSnapshot(playerId);
     });
     this.queue = task.catch((err) => {
       if (err instanceof Error && (err.message === 'SEAT_REVOKED' || err.message === 'ROOM_DISPOSED')) {
@@ -435,7 +437,7 @@ export class RoomController {
         const prevState = this.state;
         const cmd = this.toCommand(playerId, envelope);
         const transition = apply(this.state, cmd, stampedAt, this.deps.randomInt);
-        this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
+        this.commitTransition(prevState, transition.state, transition.accepted, transition.events, cmd, transition.reason);
 
         const ack: ActionAck = {
           requestId: envelope.requestId,
@@ -504,6 +506,8 @@ export class RoomController {
     nextState: InternalGameState,
     accepted: boolean,
     events: PublicEvent[],
+    command?: Command,
+    reason: ReasonCode = 'OK',
   ): void {
     this.state = nextState;
 
@@ -539,7 +543,19 @@ export class RoomController {
     if (!this.disposed) this.scheduleBots();
 
     if (accepted) {
-      this.broadcastState(events);
+      const power = nextState.pendingPower;
+      const activation = !prevState.pendingPower && power?.stage === 'SELECT_TARGET'
+        ? { actor: power.playerId, power: power.powerType }
+        : undefined;
+      let moveCue: TableMove | null = null;
+      if (command && 'playerId' in command &&
+          (command.type === 'KING_SWAP' || command.type === 'EXCHANGE_DRAWN' || this.bots.has(command.playerId))) {
+        moveCue = describeTableMove(command, {
+          viewerId: command.playerId,
+          myPendingPower: prevState.pendingPower,
+        }, reason);
+      }
+      this.broadcastState(events, moveCue, activation);
     } else if (nextState.stateRevision !== prevState.stateRevision) {
       const settledEvents: PublicEvent[] =
         nextState.phase !== prevState.phase
@@ -592,7 +608,7 @@ export class RoomController {
           const before = projectStateForPlayer(prev, id, at);
           const result = apply(prev, command, at, this.deps.randomInt);
           bot.record(command, before, result.accepted);
-          this.commitTransition(prev, result.state, result.accepted, result.events);
+          this.commitTransition(prev, result.state, result.accepted, result.events, command, result.reason);
         }).catch(err => this.handleQueueError(err));
       }, thinkTime(command, view, this.deps.randomInt(480)));
       this.botTimers.set(id, { key, timer });
@@ -693,11 +709,17 @@ export class RoomController {
     }
   }
 
-  private broadcastState(events: PublicEvent[]): void {
+  private broadcastState(
+    events: PublicEvent[],
+    moveCue: TableMove | null = null,
+    powerCue?: ProjectedGameState['powerCue'],
+  ): void {
     if (this.disposed || this.corrupted) return;
     const nowMs = this.deps.now();
     for (const playerId of this.socketByPlayer.keys()) {
-      const view = projectStateForPlayer(this.state, playerId, nowMs);
+      const view = this.getSnapshot(playerId, nowMs);
+      if (moveCue) view.moveCue = moveCue;
+      if (powerCue) view.powerCue = powerCue;
       this.deps.onEmitState(playerId, view, events);
     }
   }

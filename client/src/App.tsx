@@ -1,3 +1,4 @@
+import type { TableMove } from '@kabbo/shared';
 import React, { useState } from 'react';
 import { Volume2, VolumeX, Timer, Spade, CircleHelp, LogOut } from 'lucide-react';
 import { formatCardLabel } from './state/view';
@@ -10,6 +11,7 @@ import {
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
+import { TableActivity } from './components/TableActivity';
 import { ResultsScreen } from './components/ResultsScreen';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { PlayingCard } from './components/PlayingCard';
@@ -55,6 +57,20 @@ export const App: React.FC = () => {
     retryClockSync,
   } = session;
 
+  // A quick End Turn must not erase the card markers mid-flight.
+  const [cardChange, setCardChange] = useState<{ move: TableMove; at: number } | null>(null);
+  React.useEffect(() => {
+    setCardChange(null);
+  }, [bindingGeneration, state?.matchId, state?.roomCode, isConnected, isTabHidden]);
+  React.useEffect(() => {
+    if (state?.moveCue && 'slot' in state.moveCue) setCardChange({ move: state.moveCue, at: state.serverNowMs });
+    else if (state?.moveCue || state?.powerCue) setCardChange(null);
+  }, [state]);
+  React.useEffect(() => {
+    if (!cardChange) return;
+    const timer = window.setTimeout(() => setCardChange(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [cardChange]);
   useTableEffects(state, isConnected && !isTabHidden, reducedMotion, audio);
 
   if (!state) {
@@ -120,6 +136,9 @@ export const App: React.FC = () => {
   };
 
   const view = deriveTableView(state, tableClock, feedback);
+  const liveMove = clockCertain && estimatedServerUpperMs !== null &&
+    estimatedServerUpperMs - (state.moveCue ? state.serverNowMs : cardChange?.at ?? 0) < 1800
+    ? state.moveCue ?? cardChange?.move ?? null : null;
 
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
     const resolved = resolveSlotAction(state, playerId, slotIndex, tableClock);
@@ -193,8 +212,10 @@ export const App: React.FC = () => {
         </span>
       </header>
 
+      <TableActivity key={`${bindingGeneration}-${state.matchId}`} state={state} move={liveMove} />
       <main className="play-room__surface">
         <GameTable
+          highlightedMove={liveMove}
           canDraw={view.canDraw}
           onDraw={() => sendAction({ type: 'DRAW' })}
           inspections={view.visibleInspections}

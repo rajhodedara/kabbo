@@ -5,6 +5,8 @@ import { startKabboServer } from '../../server/src/index.js';
 import type { ActionAck, ProjectedGameState, PublicEvent } from '@kabbo/shared';
 
 const ALLOWED_STATE_KEYS = new Set([
+  'moveCue',
+  'powerCue',
   'roomCode',
   'matchId',
   'turnId',
@@ -33,6 +35,7 @@ const ALLOWED_STATE_KEYS = new Set([
 ]);
 
 const ALLOWED_PLAYER_KEYS = new Set([
+  'isBot',
   'id',
   'nickname',
   'connected',
@@ -67,6 +70,19 @@ export function assertAllowlistedStateShape(st: ProjectedGameState, viewerId: st
     expect(ALLOWED_STATE_KEYS.has(k), `Unexpected state key: ${k}`).toBe(true);
   }
   expect(st.viewerId).toBe(viewerId);
+  if (st.powerCue) {
+    expect(Object.keys(st.powerCue).sort()).toEqual(['actor', 'power']);
+    expect(st.powerCue.actor).toBe(st.currentTurnPlayerId);
+    expect(['JACK', 'QUEEN', 'KING']).toContain(st.powerCue.power);
+  }
+  if (st.moveCue) {
+    const move = st.moveCue;
+    expect(st.players.some(p => p.id === move.actor && (move.kind === 'kingSwap' || move.kind === 'exchange' || p.isBot))).toBe(true);
+    const keys = ['actor', 'kind'];
+    if (move.kind === 'kingSwap') keys.push('other', 'otherSlot', 'slot');
+    if (move.kind === 'exchange') keys.push('slot');
+    expect(Object.keys(move).sort()).toEqual(keys.sort());
+  }
   if (st.myInitialPeekSlots) {
     expect(st.phase).toBe('INITIAL_PEEK');
     expect(st.myInitialPeekSlots.length).toBeLessThanOrEqual(2);

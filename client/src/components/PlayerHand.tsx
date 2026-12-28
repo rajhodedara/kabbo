@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import type { ActiveInspection } from '@kabbo/shared';
+import type { ActiveInspection, TableMove } from '@kabbo/shared';
 import { formatCardLabel } from '../state/view';
 import { PlayingCard } from './PlayingCard';
 
@@ -9,6 +9,7 @@ export interface TableSlot {
 }
 
 export interface PlayerHandProps {
+  highlightedMove?: TableMove | null;
   playerId: string;
   inspections?: ActiveInspection[];
   playerName?: string;
@@ -26,6 +27,7 @@ export interface PlayerHandProps {
 const SCROLL_THRESHOLD_PX = 8;
 
 export const PlayerHand: React.FC<PlayerHandProps> = ({
+  highlightedMove,
   playerId,
   inspections = [],
   playerName,
@@ -106,6 +108,11 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
   const ownerLabel = playerName ?? playerId;
 
   const renderSlotButton = (slot: TableSlot, isPenalty: boolean) => {
+    const move = highlightedMove;
+    const changed = slot.occupied && move && 'slot' in move && (
+      (move.actor === playerId && move.slot === slot.slotIndex) ||
+      (move.kind === 'kingSwap' && move.other === playerId && move.otherSlot === slot.slotIndex)
+    );
     const inspection = inspections.find(i => i.slotIndex === slot.slotIndex);
     const testId = `${playerId}-${slot.slotIndex}`;
     const targetable = isTargetable(slot);
@@ -123,6 +130,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
         key={slot.slotIndex}
         type="button"
         data-testid={testId}
+        data-slot={slot.slotIndex}
         aria-label={inspection ? label.replace('face down', formatCardLabel(inspection.card)) : label}
         disabled={!targetable}
         className={[
@@ -141,6 +149,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
         onPointerCancel={handlePointerCancel}
         onClick={(e) => handleClick(slot, e)}
       >
+        {changed && <span aria-hidden="true" className="changed-slot">↔ {slot.slotIndex + 1}</span>}
         {inspection && <span className="kabbo-sr-only" data-testid="inspection-face">{formatCardLabel(inspection.card)}</span>}
         <PlayingCard
           card={inspection?.card ?? null}

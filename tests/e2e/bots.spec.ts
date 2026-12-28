@@ -15,6 +15,9 @@ test('one human can deal, play a full turn, finish against bots and rematch', as
   await page.getByRole('button', { name: 'Discard drawn' }).click();
   await page.getByRole('button', { name: 'End turn' }).click();
   await expect(page.getByTestId('turn-player')).not.toHaveText('Turn: Sage');
+  const activity = page.getByTestId('table-activity');
+  await expect(activity).not.toBeEmpty({ timeout: 10000 });
+  await expect(activity).toBeEmpty({ timeout: 5000 });
   await page.screenshot({ path: info.outputPath('solo-turn.png') });
   await expect(page.getByTestId('turn-player')).toHaveText('Turn: Sage', { timeout: 30000 });
   await page.getByRole('button', { name: 'Call Kabbo' }).click();
@@ -24,5 +27,6 @@ test('one human can deal, play a full turn, finish against bots and rematch', as
   await page.getByRole('button', { name: 'Ready', exact: true }).click();
   await page.getByRole('button', { name: 'Start rematch' }).click();
   await expect(page.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
+  await expect(activity).toBeEmpty();
   await expect(page.locator('.bot-seat')).toHaveCount(3);
 });

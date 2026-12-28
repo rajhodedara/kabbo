@@ -316,6 +316,8 @@ export function handleExchangeDrawn(
             }
           : p,
       ),
+      activeInspections: state.activeInspections.filter(i =>
+        i.targetPlayerId !== playerId || i.slotIndex !== slotIndex),
       discardPile: [...state.discardPile, outgoing],
       pendingDraw: null,
       preDrawLockUntilMs: at + state.config.preDrawLockDurationMs,
