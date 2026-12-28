@@ -1,18 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { projectStateForPlayer } from '../../server/src/domain/projection.js';
 import { buildCanonicalDeck } from '../../server/src/domain/cards.js';
+import { createInitialLobbyState } from '../../server/src/domain/kabboEngine.js';
 import type { InternalGameState } from '../../server/src/domain/model.js';
-import { DEFAULT_GAME_CONFIG } from '@kabbo/shared';
+import { DEFAULT_GAME_CONFIG, type ProjectedGameState } from '@kabbo/shared';
 
 describe('projectStateForPlayer', () => {
   it('hides all slot faces, exposes activeInspections only to owner before expiry, and strips expired grants', () => {
     const deck = buildCanonicalDeck();
     const state: InternalGameState = {
-      roomCode: 'ABCDEF',
+      ...createInitialLobbyState('ABCDEF', DEFAULT_GAME_CONFIG),
       matchId: 1,
       stateRevision: 2,
       phase: 'INITIAL_PEEK',
-      config: DEFAULT_GAME_CONFIG,
       players: [
         {
           id: 'p1',
@@ -22,6 +22,7 @@ describe('projectStateForPlayer', () => {
           ready: true,
           abandoned: false,
           isHost: true,
+          graceDeadlineMs: null,
           slots: [
             { slotIndex: 0, card: deck[0]! },
             { slotIndex: 1, card: deck[1]! },
@@ -40,6 +41,7 @@ describe('projectStateForPlayer', () => {
           ready: true,
           abandoned: false,
           isHost: false,
+          graceDeadlineMs: null,
           slots: [
             { slotIndex: 0, card: deck[4]! },
             { slotIndex: 1, card: deck[5]! },
@@ -52,12 +54,7 @@ describe('projectStateForPlayer', () => {
         },
       ],
       drawPile: deck.slice(8),
-      discardPile: [],
-      pendingDraw: null,
-      pendingPower: null,
-      currentTurnPlayerId: null,
       peekDeadlineMs: 15000,
-      turnDeadlineMs: null,
       activeInspections: [
         {
           inspectionId: 'insp-1',
@@ -74,6 +71,7 @@ describe('projectStateForPlayer', () => {
     const observerView = projectStateForPlayer(state, 'p2', 2999);
     expect(observerView.players[0]!.slots[0]).toStrictEqual({ slotIndex: 0, occupied: true });
     expect(observerView.activeInspections).toEqual([]);
+    expect(observerView.myInitialPeekSlots).toEqual([]);
 
     const ownerBeforeExpiry = projectStateForPlayer(state, 'p1', 2999);
     expect(ownerBeforeExpiry.activeInspections).toHaveLength(1);
@@ -84,21 +82,26 @@ describe('projectStateForPlayer', () => {
 
     const ownerAtExpiry = projectStateForPlayer(state, 'p1', 3000);
     expect(ownerAtExpiry.activeInspections).toEqual([]);
+    expect(ownerAtExpiry.myInitialPeekSlots).toEqual([0]);
+    expect(projectStateForPlayer({ ...state, phase: 'PLAYING' }, 'p1', 16000))
+      .not.toHaveProperty('myInitialPeekSlots');
   });
 
   it('reconcileState never rolls back to an older stateRevision or matchId', async () => {
     const { reconcileState } = await import('../../client/src/state/view.js');
-    const base = {
+    const base: ProjectedGameState = {
       roomCode: 'ABCDEF',
       matchId: 1,
+      turnId: 0,
       stateRevision: 5,
-      phase: 'PLAYING' as const,
+      phase: 'PLAYING',
       serverNowMs: 1000,
       viewerId: 'p1',
       players: [],
       drawCount: 44,
       topDiscard: null,
       myPendingDraw: null,
+      myPendingPower: null,
       currentTurnPlayerId: 'p1',
       peekDeadlineMs: null,
       turnDeadlineMs: null,
@@ -106,6 +109,7 @@ describe('projectStateForPlayer', () => {
       postActionDeadlineMs: null,
       finalBurstDeadlineMs: null,
       kabboCallerId: null,
+      rematchOptIns: [],
       opportunity: null,
       pendingTransfer: null,
       activeInspections: [],

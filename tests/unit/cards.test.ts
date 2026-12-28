@@ -5,6 +5,7 @@ import {
   assertCardConservation,
   type InternalCard,
 } from '../../server/src/domain/cards.js';
+import { createInitialLobbyState } from '../../server/src/domain/kabboEngine.js';
 import type { InternalGameState } from '../../server/src/domain/model.js';
 
 describe('cards & 52-card conservation', () => {
@@ -26,11 +27,7 @@ describe('cards & 52-card conservation', () => {
   it('rejects duplicate, missing, or substituted card identities in conservation check', () => {
     const deck = buildCanonicalDeck();
     const baseState: InternalGameState = {
-      roomCode: 'ABCDEF',
-      matchId: 1,
-      stateRevision: 1,
-      phase: 'INITIAL_PEEK',
-      config: {
+      ...createInitialLobbyState('ABCDEF', {
         maxPlayers: 6,
         peekDurationMs: 15000,
         inspectionDurationMs: 3000,
@@ -42,16 +39,11 @@ describe('cards & 52-card conservation', () => {
         finalBurstDurationMs: 3000,
         reconnectGraceDurationMs: 90000,
         seatReservationDurationMs: 30000,
-      },
-      players: [],
+      }),
+      matchId: 1,
+      stateRevision: 1,
+      phase: 'INITIAL_PEEK',
       drawPile: deck,
-      discardPile: [],
-      pendingDraw: null,
-      pendingPower: null,
-      currentTurnPlayerId: null,
-      peekDeadlineMs: null,
-      turnDeadlineMs: null,
-      activeInspections: [],
     };
 
     expect(() => assertCardConservation(baseState)).not.toThrow();

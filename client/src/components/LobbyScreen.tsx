@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { inviteUrl } from '../net/invite';
 import type { ProjectedGameState } from '@kabbo/shared';
 import { TableIdentity } from './TableIdentity';
 import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
-import { Check, Copy, Volume2, VolumeX } from 'lucide-react';
+import { Check, Copy, Link2, Volume2, VolumeX } from 'lucide-react';
 import { HowToPlayModal } from './HowToPlayModal';
 
 export interface LobbyScreenProps {
@@ -29,7 +30,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onToggleReducedMotion,
 }) => {
   const [howToOpen, setHowToOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | 'manual' | null>(null);
+  const link = inviteUrl(window.location.origin, state.roomCode);
+  useEffect(() => {
+    if (!copied || copied === 'manual') return;
+    const timer = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const [requestedBots, setRequestedBots] = useState(0);
   const openSeats = 6 - state.players.length;
@@ -50,13 +57,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           ? 'Waiting for all players to mark Ready.'
           : null;
 
-  const handleCopyCode = async () => {
+  const copyInvite = async (kind: 'code' | 'link') => {
     try {
-      await navigator.clipboard.writeText(state.roomCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(kind === 'code' ? state.roomCode : link);
+      setCopied(kind);
     } catch {
-      setCopied(false);
+      setCopied('manual');
     }
   };
 
@@ -139,18 +145,28 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             Make room <br />
             for your people.
           </h2>
-          <p>Send this code to your friends. Their seats are waiting.</p>
+          <p>Share the link or send the room code to friends.</p>
           <div className="invite-code">
             <span>Room code</span>
             <strong data-testid="room-code">{state.roomCode}</strong>
-            <button
-              type="button"
-              className={`kabbo-btn invite-code__copy${copied ? ' invite-code__copy--copied' : ''}`}
-              onClick={() => void handleCopyCode()}
-            >
-              {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-              <span>{copied ? 'Copied' : 'Copy code'}</span>
-            </button>
+            <div className="invite-actions">
+              {(['code', 'link'] as const).map(kind => {
+                const Icon = copied === kind ? Check : kind === 'code' ? Copy : Link2;
+                return (
+                  <button key={kind} type="button"
+                    className={`kabbo-btn invite-code__copy${copied === kind ? ' invite-code__copy--copied' : ''}`}
+                    onClick={() => void copyInvite(kind)}>
+                    <Icon size={16} aria-hidden="true" />
+                    <span aria-live="polite">{copied === kind ? 'Copied' : 'Copy ' + kind}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {copied === 'manual' && (
+              <label>Copy the invite manually
+                <input className="kabbo-input" readOnly value={link} onFocus={e => e.currentTarget.select()} />
+              </label>
+            )}
           </div>
           {me?.isHost && openSeats > 0 && (
             <label className="lobby-bots">

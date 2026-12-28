@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { ProjectedGameState, PublicEvent } from '@kabbo/shared';
-import { RoomManager } from './application/roomManager.js';
+import { DEFAULT_DRAIN_GRACE_MS, RoomManager, type DrainResult } from './application/roomManager.js';
 import { createHttpHandler } from './adapters/httpRoutes.js';
 import { attachSocketGateway } from './adapters/socketGateway.js';
 import { createHealthMonitor } from './adapters/health.js';
@@ -18,6 +18,7 @@ export interface KabboServerOptions {
   operatorToken?: string;
   trustedProxyIp?: string;
   loadMode?: boolean;
+  drainGraceMs?: number;
 }
 
 export async function startKabboServer(port = 0, options: KabboServerOptions = {}) {
@@ -66,7 +67,7 @@ export async function startKabboServer(port = 0, options: KabboServerOptions = {
     createHttpHandler(roomManager, {
       ...(allowedOrigins ? { allowedOrigins } : {}),
       now,
-      draining: () => draining,
+      draining: () => draining || roomManager.isDraining(),
       ...(staticFiles ? { staticFiles } : {}),
       ...(options.trustedProxyIp ? { trustedProxyIp: options.trustedProxyIp } : {}),
       ...(options.operatorToken ? { operatorToken: options.operatorToken } : {}),
@@ -86,8 +87,8 @@ export async function startKabboServer(port = 0, options: KabboServerOptions = {
   const gateway = attachSocketGateway(httpServer, roomManager, {
     ...(allowedOrigins ? { allowedOrigins } : {}),
     now,
-    draining: () => draining,
-    ...(monitor ? { recordQueueWait: monitor.recordQueueWait } : {}),
+    draining: () => draining || roomManager.isDraining(),
+    ...(monitor ? { recordQueueWait: monitor.recordQueueWait, recordOutcome: monitor.recordOutcome } : {}),
   });
   emitStateFn = gateway.emitState;
   kickSocketFn = gateway.kickSocket;
@@ -97,6 +98,9 @@ export async function startKabboServer(port = 0, options: KabboServerOptions = {
   return new Promise<{
     port: number;
     close: () => Promise<void>;
+    drainAndClose: (graceMs?: number) => Promise<DrainResult>;
+    isDraining: () => boolean;
+    isReady: () => boolean;
     roomManager: RoomManager;
   }>((resolve, reject) => {
     const onListenError = (error: Error) => {
@@ -110,20 +114,34 @@ export async function startKabboServer(port = 0, options: KabboServerOptions = {
       const addr = httpServer.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       let closing: Promise<void> | undefined;
+      let drainingClose: Promise<DrainResult> | undefined;
+      const closeTransport = () => {
+        if (closing) return closing;
+        draining = true;
+        roomManager.stop();
+        monitor?.close();
+        const deadline = setTimeout(() => httpServer.closeAllConnections(), 5000);
+        deadline.unref();
+        closing = gateway.io.close().then(() => {}, () => {
+          throw new Error('SERVER_CLOSE_FAILED');
+        }).finally(() => clearTimeout(deadline));
+        return closing;
+      };
       resolve({
         port: actualPort,
         roomManager,
-        close: () => {
-          if (closing) return closing;
+        isDraining: () => draining || roomManager.isDraining(),
+        isReady: () => !draining && !roomManager.isDraining(),
+        close: closeTransport,
+        drainAndClose: (graceMs?: number) => {
+          if (drainingClose) return drainingClose;
           draining = true;
-          roomManager.stop();
-          monitor?.close();
-          const deadline = setTimeout(() => httpServer.closeAllConnections(), 5000);
-          deadline.unref();
-          closing = gateway.io.close().then(() => {}, () => {
-            throw new Error('SERVER_CLOSE_FAILED');
-          }).finally(() => clearTimeout(deadline));
-          return closing;
+          const budget = graceMs ?? options.drainGraceMs ?? DEFAULT_DRAIN_GRACE_MS;
+          drainingClose = roomManager.drainAndStop(budget).then(async (result) => {
+            await closeTransport();
+            return result;
+          });
+          return drainingClose;
         },
       });
     });

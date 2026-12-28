@@ -15,9 +15,12 @@
   "scripts": {
     "dev": "npm --workspace=client run dev",
     "test": "vitest run",
+    "verify:quick": "npm run typecheck:tests && npm run build && npm test && playwright test --project=chromium --global-timeout=240000 --grep \"room invite pre-fills|browser refresh reclaims|delayed restoration timeout|unsynced private draw|malformed clock_sync|M10 automated|scans Home screen\"",
     "e2e": "playwright test",
-    "typecheck": "tsc -b",
-    "build": "npm run typecheck && npm --workspace=client run build",
+    "typecheck:app": "tsc -b",
+    "typecheck:tests": "tsc -p tsconfig.tests.json",
+    "typecheck": "npm run typecheck:app && npm run typecheck:tests",
+    "build": "npm run typecheck:app && npm --workspace=client run build",
     "start": "node --import tsx server/src/cli.ts",
     "load": "tsx tests/load/run.ts"
   },

@@ -96,7 +96,7 @@ export class TableBot {
     if (command.type === 'TRANSFER_CARD') this.known.delete(this.key(id, command.slotIndex));
     if (command.type === 'KING_SWAP') {
       const power = before.myPendingPower;
-      if (!power?.targetPlayerId || power.targetSlotIndex === undefined) return;
+      if (power?.stage !== 'KING_DECISION') return;
       const other = this.key(power.targetPlayerId, power.targetSlotIndex);
       const card = this.known.get(other);
       this.known.delete(other);

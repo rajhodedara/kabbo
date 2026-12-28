@@ -48,6 +48,7 @@ describe('scoring', () => {
       ready: true,
       abandoned: false,
       isHost: false,
+      graceDeadlineMs: null,
       slots: cards.map((c, idx) => ({
         slotIndex: idx,
         card: { id: `${c.suit}:${c.rank}`, suit: c.suit, rank: c.rank },

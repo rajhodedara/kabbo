@@ -155,6 +155,7 @@ export function handlePowerInspect(
         activeInspections: [...state.activeInspections, newInspection],
         pendingPower: {
           ...pp,
+          powerType: 'KING',
           stage: 'KING_DECISION',
           targetPlayerId,
           targetSlotIndex: slotIndex,

@@ -19,7 +19,16 @@ test.describe('M7 accessibility audit', () => {
     expect(homeResults.violations, formatAxeReport('Home violations', homeResults)).toEqual([]);
 
     await page.getByRole('button', { name: 'How to play' }).click();
-    await expect(page.getByTestId('how-to-play-dialog')).toBeVisible();
+    const dialog = page.getByTestId('how-to-play-dialog');
+    await expect(dialog).toBeVisible();
+    await page.waitForFunction(() => {
+      const dlg = document.querySelector('[data-testid="how-to-play-dialog"]');
+      const backdrop = document.querySelector('.kabbo-modal-backdrop');
+      if (!dlg) return false;
+      const dlgOpacity = Number.parseFloat(getComputedStyle(dlg).opacity);
+      const backdropOpacity = backdrop ? Number.parseFloat(getComputedStyle(backdrop).opacity) : 1;
+      return dlgOpacity === 1 && backdropOpacity === 1;
+    });
     const modalResults = await runA11yScan(page);
     await testInfo.attach('a11y-how-to-play-report.txt', {
       body: formatAxeReport('How to Play (390x844)', modalResults),

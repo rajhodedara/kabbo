@@ -72,12 +72,9 @@ export interface MatchResults {
   outcome?: 'NORMAL' | 'FORFEIT' | 'NO_WINNER';
 }
 
-export interface PendingPowerState {
-  powerType: 'JACK' | 'QUEEN' | 'KING';
-  stage: 'SELECT_TARGET' | 'KING_DECISION';
-  targetPlayerId?: string;
-  targetSlotIndex?: number;
-}
+export type PendingPowerState =
+  | { stage: 'SELECT_TARGET'; powerType: 'JACK' | 'QUEEN' | 'KING' }
+  | { stage: 'KING_DECISION'; powerType: 'KING'; targetPlayerId: string; targetSlotIndex: number };
 
 export interface ProjectedGameState {
   roomCode: string;
@@ -92,6 +89,8 @@ export interface ProjectedGameState {
   topDiscard: Card | null;
   myPendingDraw: Card | null;
   myPendingPower: PendingPowerState | null;
+  /** Viewer only, while selecting initial peeks. Contains no card values. */
+  myInitialPeekSlots?: number[];
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;

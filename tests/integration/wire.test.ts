@@ -17,6 +17,7 @@ const ALLOWED_STATE_KEYS = new Set([
   'topDiscard',
   'myPendingDraw',
   'myPendingPower',
+  'myInitialPeekSlots',
   'currentTurnPlayerId',
   'peekDeadlineMs',
   'turnDeadlineMs',
@@ -66,6 +67,11 @@ export function assertAllowlistedStateShape(st: ProjectedGameState, viewerId: st
     expect(ALLOWED_STATE_KEYS.has(k), `Unexpected state key: ${k}`).toBe(true);
   }
   expect(st.viewerId).toBe(viewerId);
+  if (st.myInitialPeekSlots) {
+    expect(st.phase).toBe('INITIAL_PEEK');
+    expect(st.myInitialPeekSlots.length).toBeLessThanOrEqual(2);
+    for (const index of st.myInitialPeekSlots) expect([0, 1, 2, 3]).toContain(index);
+  }
   for (const p of st.players) {
     for (const k of Object.keys(p)) {
       expect(ALLOWED_PLAYER_KEYS.has(k), `Unexpected player key: ${k}`).toBe(true);

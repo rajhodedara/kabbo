@@ -22,6 +22,7 @@ export function attachSocketGateway(
     now?: () => number;
     draining?: () => boolean;
     recordQueueWait?: (ms: number) => void;
+    recordOutcome?: (result: ActionAck) => void;
   } = {},
 ) {
   const io = new SocketIOServer(httpServer, {
@@ -33,10 +34,6 @@ export function attachSocketGateway(
       },
     },
     allowRequest: (req, callback) => {
-      if (options.draining?.()) {
-        callback('SHUTTING_DOWN', false);
-        return;
-      }
       const origin = req.headers.origin;
       if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
         callback('FORBIDDEN_ORIGIN', false);
@@ -70,6 +67,9 @@ export function attachSocketGateway(
     const verified = roomManager.authenticate(parsed.data.roomCode, parsed.data.sessionToken);
     if (!verified || verified.playerId !== parsed.data.playerId) {
       return next(new Error('UNAUTHORIZED'));
+    }
+    if (options.draining?.() && !roomManager.isRoomActive(verified.entry.roomCode)) {
+      return next(new Error('SHUTTING_DOWN'));
     }
     socket.data.roomCode = verified.entry.roomCode;
     socket.data.playerId = verified.playerId;
@@ -117,7 +117,10 @@ export function attachSocketGateway(
     }
 
     socket.on('action', async (rawPayload: unknown, ack?: (res: ActionAck) => void) => {
-      const reply = typeof ack === 'function' ? ack : () => {};
+      const reply = (result: ActionAck) => {
+        options.recordOutcome?.(result);
+        if (typeof ack === 'function') ack(result);
+      };
       const parsed = actionEnvelopeSchema.safeParse(rawPayload);
       if (!parsed.success) {
         reply({

@@ -1,26 +1,43 @@
 # Kabbo release runbook
 
+## Quick operator checks
+
+The authenticated `/ops/metrics` response includes process-lifetime `actions` counters for client requests. `accepted` counts first-time accepted outcomes, `penalties` counts the subset that dealt a penalty card, and `duplicates` counts replayed acknowledgements separately. `rejectedByReason` groups first-time rejections by server reason. Compare two samples from the same process to see recent activity. These counters exclude internal bot moves and contain no room codes, credentials or card identities.
+
 ## Build and start
 
-Use Node 26 and npm 11. Run from the repository root.
+Use Node 26 and npm 11. Run from the repository root (on Windows PowerShell, use `npm.cmd` / `npx.cmd`). See [README.md](../README.md), [REQUIREMENTS.md](../REQUIREMENTS.md), [ARCHITECTURE.md](../ARCHITECTURE.md), and [release-evidence.md](release-evidence.md).
 
 ```powershell
 npm ci
-npm run typecheck
+npm run typecheck         # typecheck:app + typecheck:tests
+npm run typecheck:app     # tsc -b (app workspaces only; used by build/Docker)
+npm run typecheck:tests   # tsc -p tsconfig.tests.json (strict tests)
 npm test
 npm run build
 npm run e2e
 docker build -t kabbo:review .
 ```
 
-Run one application process. The game keeps active rooms in process memory. Restarting the process invalidates the previous room codes and sessions. Confirm the restart window with operators and expect active tables to be interrupted.
+Run one application process. **In-memory failure policy:** the game keeps active rooms, invite codes, and guest sessions strictly in process memory with no persistence guarantee. Restarting or crashing the process drops active rooms and invalidates previous room codes and sessions. Confirm the restart window with operators and expect active tables to be interrupted.
 
 Start the release image with the public HTTPS origin explicitly configured. Bind its published backend port to loopback. Supply the operator token through the host's secrets mechanism. A missing token disables the metrics route.
 
 ```powershell
 $env:KABBO_ALLOWED_ORIGINS = 'https://play.example.com'
-docker run --name kabbo --init --stop-timeout 10 -p 127.0.0.1:3001:3001 -e KABBO_ALLOWED_ORIGINS -e KABBO_OPERATOR_TOKEN kabbo:review
+docker run --name kabbo --init --stop-timeout 75 -p 127.0.0.1:3001:3001 -e KABBO_ALLOWED_ORIGINS -e KABBO_OPERATOR_TOKEN -e DRAIN_GRACE_MS=60000 kabbo:review
 ```
+
+Configure the container/orchestrator stop timeout above `DRAIN_GRACE_MS` plus teardown margin (default: `DRAIN_GRACE_MS=60000` ms with `--stop-timeout 75` seconds). On the first `SIGINT`/`SIGTERM`, `server/src/cli.ts` calls `drainAndClose(drainGraceMs)` to finish active matches naturally (without waiting on idle lobbies or finished rooms) up to the grace cap, then force-closes and cleans up timers. A repeated signal forces immediate `close()`.
+
+### Drain Admission & Health/Readiness Contract
+
+- `GET /health` (liveness): always returns `200 { ok: true }`, including during drain.
+- `GET /ready` (readiness): returns `200 { ok: true, ready: true }` normally, and `503 { ok: false, ready: false, error: 'SHUTTING_DOWN' }` while draining.
+- `POST /api/rooms` and `POST /api/rooms/:code/join`: return `503 { error: 'SHUTTING_DOWN' }` during drain.
+- Socket.IO handshake during drain: authenticated reconnects to **active** matches are allowed; connects to non-active/lobby rooms are rejected with `Error('SHUTTING_DOWN')`.
+- Match commands during drain: post-drain `START_MATCH` and `OPT_IN_REMATCH` reject with `ReasonCode: 'INVALID_PHASE'` (wire compatible); an in-flight `START_MATCH` enqueued before drain began completes safely.
+- **Routing note:** Remove a draining instance from the new-room load balancer pool using `/ready`, while preserving sticky/direct routing for existing active-match reconnects until the drain completes.
 
 An equivalent native process uses an existing build and these settings.
 

@@ -1,5 +1,6 @@
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '@kabbo/shared';
 import { assertCardConservation, buildCanonicalDeck, shuffleDeck } from './cards.js';
+import { getEarliestDeadline } from './deadlines.js';
 import {
   handleDismissInspection,
   handleInspectInitial,
@@ -66,34 +67,6 @@ export function createInitialLobbyState(
 
 function reject(state: InternalGameState, reason: Transition['reason']): Transition {
   return { state, accepted: false, reason, events: [] };
-}
-
-function getEarliestDueDeadline(state: InternalGameState): number | null {
-  let earliest: number | null = null;
-  const consider = (ts: number | null | undefined) => {
-    if (ts === null || ts === undefined) return;
-    if (earliest === null || ts < earliest) earliest = ts;
-  };
-
-  if (state.phase === 'INITIAL_PEEK') {
-    consider(state.peekDeadlineMs);
-  }
-  if (state.pendingTransfer) {
-    consider(state.pendingTransfer.deadlineMs);
-  } else if (state.phase === 'PLAYING' || state.phase === 'FINAL_ROUND') {
-    consider(state.turnDeadlineMs);
-    consider(state.postActionDeadlineMs);
-  }
-  if (state.phase === 'FINAL_BURST_WAIT') {
-    consider(state.finalBurstDeadlineMs);
-  }
-  for (const insp of state.activeInspections) {
-    consider(insp.expiresAtMs);
-  }
-  for (const p of state.players) {
-    if (!p.abandoned) consider(p.graceDeadlineMs);
-  }
-  return earliest;
 }
 
 function settleAtInstant(
@@ -214,7 +187,7 @@ function settleDeadlines(
 ): InternalGameState {
   let next = state;
   for (let guard = 0; guard < 100_000; guard++) {
-    const earliest = getEarliestDueDeadline(next);
+    const earliest = getEarliestDeadline(next);
     if (earliest === null || earliest > at) break;
     const after = settleAtInstant(next, earliest, randomInt);
     if (after === next) break;

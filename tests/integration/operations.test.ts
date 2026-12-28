@@ -56,6 +56,8 @@ function connect(session: object, socketOrigin = origin) {
 it('serves the build, isolates metrics and keeps source and fixture routes unavailable', async () => {
   const health = await fetch(base + '/health');
   expect(await health.json()).toEqual({ ok: true });
+  expect(health.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(health.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   expect(await (await fetch(base)).text()).toBe('<title>Kabbo</title>');
   const asset = await fetch(base + '/assets/app-test.js', { method: 'HEAD' });
   expect(asset.status).toBe(200);
@@ -95,7 +97,16 @@ it('enforces origin, payload size, rate limits and session ownership', async () 
 it('drains live connections and invalidates the previous sessions at restart', async () => {
   const session = await (await post({ nickname: 'Alice' })).json();
   expect(await connect(session)).toBe('bound');
+  const socket = sockets.at(-1)!;
+  const action = { requestId: crypto.randomUUID(), matchId: 0, actionSeq: 1,
+    action: { type: 'SET_READY', ready: true } };
+  await socket.timeout(2000).emitWithAck('action', action);
+  await socket.timeout(2000).emitWithAck('action', action);
+  await socket.timeout(2000).emitWithAck('action', {});
   const metrics = await (await fetch(base + '/ops/metrics', { headers: auth })).json();
+  expect(metrics.actions).toEqual({
+    accepted: 1, duplicates: 1, penalties: 0, rejectedByReason: { INVALID_PAYLOAD: 1 },
+  });
   expect(metrics).toMatchObject({ rooms: 1, connections: 1, sessions: 1 });
   for (const privateValue of Object.values(session)) {
     expect(JSON.stringify(metrics)).not.toContain(privateValue);

@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly full Chromium + WebKit Playwright sweep (Mondays 04:00 UTC)
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, unit/integration tests, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (app + strict tests)
+        run: npm run typecheck
+
+      - name: Build production client bundle
+        run: npm run build
+
+      - name: Run unit and integration tests including production CLI shutdown
+        run: |
+          test -f client/dist/index.html
+          npm test
+
+  e2e-smoke:
+    name: Playwright Chromium multiplayer smoke
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium browser and OS dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Chromium multiplayer smoke tests
+        env:
+          CI: 'true'
+        run: >-
+          npx playwright test --project=chromium
+          tests/e2e/first-match.spec.ts
+          tests/e2e/invite.spec.ts
+          tests/e2e/bots.spec.ts
+          tests/e2e/reconnect.spec.ts
+          tests/e2e/r3-multiplayer.spec.ts
+          tests/e2e/privacy.spec.ts
+          tests/e2e/taps.spec.ts
+
+  e2e-full:
+    name: Playwright full suite (Linux, Chromium + WebKit)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium and WebKit browsers and OS dependencies
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Run platform-independent Playwright suite across Chromium and WebKit
+        env:
+          CI: 'true'
+        # Visual snapshots in tests/e2e/m7-visual.spec.ts-snapshots are Windows-only (*-win32.png).
+        # The 6 split "deterministic visual snapshot:" tests run in visual-windows below.
+        run: npx playwright test --project=chromium --project=webkit --grep-invert "deterministic visual snapshot:"
+
+  visual-windows:
+    name: Playwright visual baselines (Windows, Chromium + WebKit)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    needs: checks
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium and WebKit browsers
+        run: npx playwright install chromium webkit
+
+      - name: Run deterministic visual snapshot comparisons (Chromium + WebKit)
+        env:
+          CI: 'true'
+        run: npx playwright test --project=chromium --project=webkit tests/e2e/m7-visual.spec.ts --grep "deterministic visual snapshot:"

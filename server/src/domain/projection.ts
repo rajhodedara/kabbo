@@ -30,19 +30,15 @@ export function projectStateForPlayer(
       ? { suit: state.pendingDraw.card.suit, rank: state.pendingDraw.card.rank }
       : null;
 
-  const myPendingPower =
-    state.pendingPower && state.pendingPower.playerId === viewerId
-      ? {
-          powerType: state.pendingPower.powerType,
-          stage: state.pendingPower.stage,
-          ...(state.pendingPower.targetPlayerId !== undefined
-            ? { targetPlayerId: state.pendingPower.targetPlayerId }
-            : {}),
-          ...(state.pendingPower.targetSlotIndex !== undefined
-            ? { targetSlotIndex: state.pendingPower.targetSlotIndex }
-            : {}),
-        }
-      : null;
+  const viewer = state.phase === 'INITIAL_PEEK'
+    ? state.players.find(p => p.id === viewerId && !p.abandoned && !p.peekDone)
+    : undefined;
+  const power = state.pendingPower?.playerId === viewerId ? state.pendingPower : null;
+  const myPendingPower: ProjectedGameState['myPendingPower'] = !power ? null
+    : power.stage === 'SELECT_TARGET'
+      ? { stage: power.stage, powerType: power.powerType }
+      : { stage: power.stage, powerType: power.powerType,
+          targetPlayerId: power.targetPlayerId, targetSlotIndex: power.targetSlotIndex };
 
   return {
     roomCode: state.roomCode,
@@ -70,6 +66,7 @@ export function projectStateForPlayer(
     topDiscard,
     myPendingDraw,
     myPendingPower,
+    ...(viewer ? { myInitialPeekSlots: [...viewer.inspectedInitialSlots] } : {}),
     currentTurnPlayerId: state.currentTurnPlayerId,
     peekDeadlineMs: state.peekDeadlineMs,
     turnDeadlineMs: state.turnDeadlineMs,
