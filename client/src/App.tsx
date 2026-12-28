@@ -66,7 +66,7 @@ export const App: React.FC = () => {
   const activeSessionRef = useRef<RoomSession | null>(null);
   const serverClockRef = useRef<{ offsetUpperMs: number; offsetLowerMs: number } | null>(null);
   const { audio, muted, toggleSound } = useTableAudio();
-  useTableEffects(state, isConnected && !isTabHidden, reducedMotion, audio);
+  const animateKingSwap = useTableEffects(state, isConnected && !isTabHidden, reducedMotion, audio);
   const measureClockSync = async (conn: KabboClientConnection) => {
     const t0 = performance.now();
     const res = await conn.syncClock();
@@ -247,6 +247,7 @@ export const App: React.FC = () => {
       if (msg) {
         setFeedback(msg);
       } else if (ack.accepted) {
+        if (action.type === 'KING_SWAP') animateKingSwap(action.ownSlotIndex);
         if (action.type === 'PEEK_DONE' || action.type === 'END_TURN') audio.chip();
         setFeedback(null);
       }
@@ -591,12 +592,12 @@ export const App: React.FC = () => {
     }
     if (visiblePendingDraw) {
       return {
-        lead: 'Swap a card or discard.',
-        support: 'Tap one of your cards to exchange it, or discard the drawn card.',
+        lead: isUsablePowerCard ? 'Swap, discard or use power.' : 'Swap a card or discard.',
+        support: 'Tap a card in your hand to swap it.',
       };
     }
     if (canDraw) {
-      return { lead: 'Draw a card.', support: 'The deck is ready.' };
+      return { lead: 'Draw a card.', support: 'Tap the deck to draw.' };
     }
     if (canEndTurn) {
       return { lead: 'Your move is done.', support: 'End your turn, or call Kabbo.' };
@@ -651,7 +652,7 @@ export const App: React.FC = () => {
     Boolean(feedback);
 
   return (
-    <div className="play-room">
+    <div className="play-room harbor">
       <header className="room-header room-header--play" data-testid="hud">
         <TableIdentity caption={`Room ${state.roomCode}`} />
         <div className="room-header__tools">
@@ -781,7 +782,7 @@ export const App: React.FC = () => {
                 <span className="drawn-card__face">
                   <PlayingCard card={visiblePendingDraw} occupied />
                 </span>
-                <span className="drawn-card__name">{formatCardLabel(visiblePendingDraw)}</span>
+                <span className="kabbo-sr-only">{formatCardLabel(visiblePendingDraw)}</span>
               </div>
             ) : null
           }

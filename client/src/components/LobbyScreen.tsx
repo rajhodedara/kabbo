@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { ProjectedGameState } from '@kabbo/shared';
 import { TableIdentity } from './TableIdentity';
-import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
+import { assignTableAvatars, PlayerAvatar, portraitIndex } from './PlayerAvatar';
 import { Check, Copy, Volume2, VolumeX } from 'lucide-react';
 import { HowToPlayModal } from './HowToPlayModal';
 
@@ -34,7 +34,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [requestedBots, setRequestedBots] = useState(0);
   const openSeats = 6 - state.players.length;
   const botCount = Math.min(openSeats, requestedBots);
-  const avatarMap = assignTableAvatars(state.players);
+  const avatarMap = assignTableAvatars(state.players, state.viewerId, botCount);
   const me = state.players.find((p) => p.id === state.viewerId);
   const connectedCount = state.players.filter((p) => p.connected).length;
   const readyCount = state.players.filter((p) => p.ready).length;
@@ -63,7 +63,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   return (
     <div className="lobby-page">
       <header className="room-header">
-        <TableIdentity caption="Your next good evening starts here." />
+        <TableIdentity caption="Yokohama · 1964" />
         <div className="room-header__tools">
           <button type="button" className="kabbo-btn kabbo-btn--ghost" onClick={() => setHowToOpen(true)}>
             How to play
@@ -76,8 +76,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       <main className="lobby-layout">
         <section className="lobby-gather">
           <div className="lobby-heading">
-            <p>The table is yours.</p>
-            <h1>Waiting for good company.</h1>
+            <p>Private room</p>
+            <h1>Take your seat.</h1>
             <span>{state.players.length} of 6 seats taken · At least 2 to play</span>
           </div>
           <div className="lobby-table" aria-label="Seated players">
@@ -88,6 +88,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <ul className="lobby-seats">
               {Array.from({ length: 6 }, (_, i) => {
                 const p = state.players[i];
+                if (!p && i < state.players.length + botCount) {
+                  return (
+                    <li key={`bot-${i}`} className="lobby-place">
+                      <PlayerAvatar className="lobby-place__avatar" position={portraitIndex(state.players.length + botCount - 1, i - 1)} />
+                      <strong>Bot</strong>
+                      <span className="lobby-place__meta">Joins at deal</span>
+                    </li>
+                  );
+                }
                 if (!p) {
                   return (
                     <li key={`empty-${i}`} className="lobby-place lobby-place--empty">
@@ -110,13 +119,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       .filter(Boolean)
                       .join(' ')}
                   >
-                    <PlayerAvatar
-                      name={p.nickname}
-                      isBot={Boolean(p.isBot)}
-                      variant={isSelf ? 'local' : p.isBot ? 'bot' : 'human'}
-                      className="lobby-place__avatar"
-                      {...(avatarMap.get(p.id) ? { src: avatarMap.get(p.id)! } : {})}
-                    />
+                    <PlayerAvatar className="lobby-place__avatar" position={avatarMap.get(p.id)} />
                     <strong>
                       {p.nickname}
                       {isSelf ? ' (You)' : ''}
@@ -136,10 +139,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             ♠
           </span>
           <h2>
-            Make room <br />
-            for your people.
+            Invite friends
           </h2>
-          <p>Send this code to your friends. Their seats are waiting.</p>
+          <p>Share the room code to invite other players.</p>
           <div className="invite-code">
             <span>Room code</span>
             <strong data-testid="room-code">{state.roomCode}</strong>
@@ -173,7 +175,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 }}
               />
             </div>
-            <p>{disabledReason ?? 'Everyone is here. Let’s play.'}</p>
+            <p>{disabledReason ?? 'The table is ready.'}</p>
           </div>
           <div className="lobby-buttons">
             {me && (

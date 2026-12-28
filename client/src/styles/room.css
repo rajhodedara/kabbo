@@ -1435,11 +1435,6 @@ h1, h2, h3, p { margin-top: 0; }
   padding: 18px;
   background: rgba(2, 14, 11, 0.72);
   backdrop-filter: blur(6px);
-  opacity: 1;
-  transition: opacity 180ms var(--ease-out);
-}
-@starting-style {
-  .kabbo-modal-backdrop { opacity: 0; }
 }
 .kabbo-modal {
   width: min(560px, 100%);
@@ -1455,11 +1450,10 @@ h1, h2, h3, p { margin-top: 0; }
   box-shadow: 0 32px 90px rgba(0, 10, 8, 0.65), inset 0 1px 0 rgba(255, 240, 200, 0.1);
   opacity: 1;
   transform: none;
-  transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+  transition: transform 180ms var(--ease-out);
 }
 @starting-style {
   .kabbo-modal {
-    opacity: 0;
     transform: translateY(10px) scale(0.96);
   }
 }
@@ -1504,15 +1498,6 @@ h1, h2, h3, p { margin-top: 0; }
   background: linear-gradient(160deg, #71376a 0%, #4a2451 65%, #301b37 100%);
   border: 1px solid rgba(255, 208, 166, 0.7);
   box-shadow: 0 6px 18px rgba(10, 30, 22, 0.35);
-  will-change: transform, opacity;
-}
-.kabbo-shockwave {
-  position: fixed;
-  z-index: 39;
-  pointer-events: none;
-  border-radius: 50%;
-  border: 2.5px solid #ffd579;
-  box-shadow: 0 0 18px rgba(255, 213, 121, 0.55), inset 0 0 10px rgba(255, 175, 199, 0.35);
   will-change: transform, opacity;
 }
 .kabbo-rim-pulse {
@@ -1982,7 +1967,7 @@ h1, h2, h3, p { margin-top: 0; }
   .kabbo-reveal-item .result-mini-card { animation: none !important; }
   .results-row--counting .score-total__num { color: inherit !important; }
   .results-row--counting .score-total__num::before { display: none !important; }
-  .kabbo-flight-card, .kabbo-shockwave, .kabbo-rim-pulse { display: none !important; }
+  .kabbo-flight-card, .kabbo-rim-pulse { display: none !important; }
 }
 [data-reduced-motion='true'] *,
 [data-reduced-motion='true'] *::before,
@@ -2007,7 +1992,6 @@ h1, h2, h3, p { margin-top: 0; }
 [data-reduced-motion='true'] .results-row--counting .score-total__num { color: inherit !important; }
 [data-reduced-motion='true'] .results-row--counting .score-total__num::before { display: none !important; }
 [data-reduced-motion='true'] .kabbo-flight-card,
-[data-reduced-motion='true'] .kabbo-shockwave,
 [data-reduced-motion='true'] .kabbo-rim-pulse { display: none !important; }
 
 .table-deck { position: relative; }

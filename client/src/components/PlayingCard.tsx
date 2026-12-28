@@ -63,6 +63,34 @@ export function formatSuit(suit: string): string {
   return SUIT_GLYPH[suit] ?? suit;
 }
 
+const suitPaths: Record<string, string> = {
+  hearts: 'M10 19C8 16 1 11 1 6A5 5 0 0 1 10 3.5 5 5 0 0 1 19 6C19 11 12 16 10 19Z',
+  diamonds: 'M10 0 18 10 10 20 2 10Z',
+  spades: 'M10 0C8 3 1 7 1 11A4.6 4.6 0 0 0 9.2 14Q9 17 6 19H14Q11 17 10.8 14A4.6 4.6 0 0 0 19 11C19 7 12 3 10 0Z',
+  clubs: 'M7 9A5 5 0 1 1 13 9 4.5 4.5 0 1 1 11 14Q11 17 14 19H6Q9 17 9 14A4.5 4.5 0 1 1 7 9Z',
+};
+
+// Two rotationally symmetric portraits share one small set of paths.
+function Court({ rank }: { rank: number }) {
+  const crown = rank === 13 ? 'M5 3 12 8 17 1 22 8 29 3 26 13H8Z'
+    : rank === 12 ? 'M6 6Q12 1 14 7L17 1 20 7Q22 1 28 6L25 13H9Z'
+    : 'M5 10Q13 -4 27 7L29 12H6Z';
+  return (
+    <svg className="kabbo-card__portrait" viewBox="0 0 40 76" fill="currentColor">
+      {[0, 180].map(angle => (
+        <g key={angle} transform={`rotate(${angle} 20 38)`}>
+          <path d="M7 12H25L20 29 36 33 40 38H0L3 31 10 27Z" />
+          <path fill="#e8ad62" d={crown} />
+          <path fill="#ffe2ac" d="M14 14H25L29 21H26L25 26H20L18 30 13 25 17 20Z" />
+          <path d="M19 16H25L22 19Z" />
+          <path stroke="#e8ad62" strokeWidth="2" fill="none" d="M4 37 12 30 21 37 30 32M10 13 6 24" />
+          <path fill="#ac2836" d="M15 9 17 5 19 9 17 12Z" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export const PlayingCard: React.FC<PlayingCardProps> = ({
   card = null,
   occupied,
@@ -72,7 +100,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   if (card) {
     const red = isRedSuit(card.suit);
     const rank = formatRank(card.rank);
-    const suit = formatSuit(card.suit);
+    const suit = (
+      <svg viewBox="0 0 20 20" width="1em" height="1em" fill="currentColor">
+        <path d={suitPaths[card.suit]} />
+      </svg>
+    );
     const pips = PIP_LAYOUT[card.rank];
 
     return (
@@ -107,10 +139,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           </span>
         ) : (
           <span className="kabbo-card__court">
-            <span className="kabbo-card__court-frame">
-              <b>{rank}</b>
-              <i>{suit}</i>
-            </span>
+            <Court rank={card.rank} />
           </span>
         )}
 

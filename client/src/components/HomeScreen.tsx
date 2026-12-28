@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import type { Card } from '@kabbo/shared';
 
-import { TableArt } from './TableArt';
 import { PlayingCard } from './PlayingCard';
 import { HowToPlayModal } from './HowToPlayModal';
 
@@ -108,7 +107,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="title-screen" data-reduced-motion={reducedMotion}>
-      <TableArt />
+
 
       <header className="title-bar">
         <button
@@ -134,7 +133,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       <main className="title-main">
         <section className="title-hero" aria-label="Kabbo title centerpiece">
-          <p className="title-eyebrow">2–6 PLAYERS · MEMORY · REAL-TIME BURST</p>
+          <p className="title-eyebrow">Yokohama · 1964</p>
           <h1 className="title-wordmark">Kabbo</h1>
           <h2 className="title-tagline">A card game of memory and nerve.</h2>
 
@@ -256,7 +255,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
             <span className="launch-meta">
               <LockKeyhole size={13} aria-hidden="true" />
-              Private rooms · No account
+              2–6 players · Private rooms
             </span>
           </form>
 

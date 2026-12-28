@@ -1,8 +1,25 @@
 import { createReadStream } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+
+import { promisify } from 'node:util';
+import { brotliCompress, constants, gzip } from 'node:zlib';
+
+const br = promisify(brotliCompress);
+const gz = promisify(gzip);
+
+function chooseEncoding(header = '') {
+  const weights = new Map(header.toLowerCase().split(',').map(part => {
+    const [code, q = '1'] = part.trim().split(/\s*;\s*q=/);
+    return [code, Number(q)] as const;
+  }));
+  const brotli = weights.get('br') ?? 0;
+  const gzip = weights.get('gzip') ?? 0;
+  if (brotli > 0 && brotli >= gzip) return 'br';
+  return gzip > 0 ? 'gzip' : null;
+}
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -18,6 +35,8 @@ const types: Record<string, string> = {
 
 export async function createStaticHandler(directory: string) {
   const root = await realpath(directory);
+  // Coalesce concurrent first visits. Only fingerprinted build files are cached.
+  const compressed = new Map<string, Promise<Buffer>>();
   const index = await stat(resolve(root, 'index.html'));
   if (!index.isFile()) throw new Error('Missing built index.html');
 
@@ -43,13 +62,37 @@ export async function createStaticHandler(directory: string) {
     } catch {
       return false;
     }
+    const bundle = /^\/assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]+\.(js|css)$/.test(path);
+    const encoding = bundle && chooseEncoding(res.req.headers['accept-encoding']);
+    let body: Buffer | undefined;
+    if (bundle) {
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (encoding) {
+        const key = file + ':' + encoding;
+        let pending = compressed.get(key);
+        if (!pending) {
+          pending = readFile(file).then(bytes => encoding === 'gzip'
+            ? gz(bytes)
+            : br(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }));
+          compressed.set(key, pending);
+        }
+        try {
+          body = await pending;
+          size = body.length;
+          res.setHeader('Content-Encoding', encoding);
+        } catch {
+          compressed.delete(key);
+        }
+      }
+    }
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': size,
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': bundle ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
     if (method === 'HEAD') res.end();
+    else if (body) res.end(body);
     else await pipeline(createReadStream(file), res);
     return true;
   };

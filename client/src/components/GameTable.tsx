@@ -2,7 +2,7 @@ import React from 'react';
 import type { Card, ActiveInspection } from '@kabbo/shared';
 import { PlayerHand, TableSlot } from './PlayerHand';
 import { PlayingCard } from './PlayingCard';
-import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
+import { portraitIndex } from './PlayerAvatar';
 
 export interface TableSeat {
   isBot?: boolean;
@@ -82,13 +82,11 @@ export const GameTable: React.FC<GameTableProps> = ({
   const localSeat = seats[localIndex]!;
   const opponents = seats.filter((_, offset) => offset !== localIndex);
   const isLocalActive = localSeat.playerId === activePlayerId;
-  const avatarMap = assignTableAvatars(
-    seats.map((s) => ({ id: s.playerId, nickname: s.nickname, isBot: Boolean(s.isBot) })),
-  );
+
 
   return (
     <div
-      className={`kabbo-table kabbo-table--seats-${seats.length}`}
+      className={`kabbo-table night-table kabbo-table--seats-${seats.length}`}
       data-testid="game-table"
       role="region"
       aria-label="Kabbo game table"
@@ -108,11 +106,6 @@ export const GameTable: React.FC<GameTableProps> = ({
         aria-label={seatStatus(localSeat, isLocalActive)}
       >
         <header className="kabbo-seat__header kabbo-seat__header--hero">
-          <PlayerAvatar
-            name={localSeat.nickname}
-            variant="local"
-            {...(avatarMap.get(localSeat.playerId) ? { src: avatarMap.get(localSeat.playerId)! } : {})}
-          />
           <span className="kabbo-hero__identity">
             <span className="kabbo-seat__name" title={localSeat.nickname}>
               {localSeat.nickname}
@@ -170,7 +163,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         <div className="kabbo-opponents" role="group" aria-label="Other players">
           {[0, 1].map((railIndex) => {
-            const half = Math.ceil(opponents.length / 2);
+            const half = opponents.length <= 3 ? opponents.length : Math.ceil(opponents.length / 2);
             const railSeats =
               opponents.length === 0
                 ? []
@@ -185,7 +178,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                   railIndex === 0 ? 'left' : 'right'
                 }`}
               >
-                {railSeats.map((seat) => {
+                {railSeats.map((seat, index) => {
+                  const position = portraitIndex(opponents.length, railIndex * half + index);
                   const isActive = seat.playerId === activePlayerId;
                   const statusText = seat.isBot ? 'Bot' : seat.abandoned
                     ? 'Forfeited'
@@ -196,6 +190,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   return (
                     <section
                       key={seat.playerId}
+                      style={{ '--print': position } as React.CSSProperties}
                       data-testid={`seat-${seat.playerId}`}
                       className={[
                         'kabbo-seat',
@@ -209,13 +204,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                         .join(' ')}
                       aria-label={`${seat.nickname} (${statusText}${isActive ? ', active turn' : ''})`}
                     >
+                      <span className="harbor-portrait" aria-hidden="true"
+                          style={{ backgroundPositionX: position * 25 + '%' }} />
                       <header className="kabbo-seat__header">
-                        <PlayerAvatar
-                          name={seat.nickname}
-                          isBot={Boolean(seat.isBot)}
-                          variant={seat.isBot ? 'bot' : 'human'}
-                          {...(avatarMap.get(seat.playerId) ? { src: avatarMap.get(seat.playerId)! } : {})}
-                        />
                         <span className="kabbo-seat__name" title={seat.nickname}>
                           {seat.nickname}
                         </span>
