@@ -155,6 +155,7 @@ export function handlePowerInspect(
         activeInspections: [...state.activeInspections, newInspection],
         pendingPower: {
           ...pp,
+          powerType: 'KING',
           stage: 'KING_DECISION',
           targetPlayerId,
           targetSlotIndex: slotIndex,
@@ -233,7 +234,11 @@ export function handleKingSwap(
     return p;
   });
 
-  const completed = completePowerDiscard({ ...state, players: swappedPlayers }, at, discardId);
+  // Neither slot still contains the inspected card after the exchange.
+  const activeInspections = state.activeInspections.filter(i =>
+    !(i.targetPlayerId === playerId && i.slotIndex === ownSlotIndex) &&
+    !(i.targetPlayerId === pp.targetPlayerId && i.slotIndex === pp.targetSlotIndex));
+  const completed = completePowerDiscard({ ...state, players: swappedPlayers, activeInspections }, at, discardId);
   return {
     state: completed,
     accepted: true,

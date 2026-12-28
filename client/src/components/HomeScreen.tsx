@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { invitedRoom } from '../net/invite';
 import {
   Bot,
   CircleHelp,
@@ -17,6 +18,11 @@ export interface HomeScreenProps {
   onCreateRoom: (nickname: string, botCount?: number) => Promise<void>;
   onJoinRoom: (roomCode: string, nickname: string) => Promise<void>;
   error: string | null;
+  isBusy?: boolean;
+  busyLabel?: string | null;
+  onCancelPending?: () => void;
+  canRetryRestore?: boolean;
+  onRetryRestore?: () => void;
   reducedMotion?: boolean;
   onToggleReducedMotion?: (next: boolean) => void;
 }
@@ -62,15 +68,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onCreateRoom,
   onJoinRoom,
   error,
+  isBusy = false,
+  busyLabel = null,
+  onCancelPending,
+  canRetryRestore = false,
+  onRetryRestore,
   reducedMotion = false,
   onToggleReducedMotion,
 }) => {
   const [botCount, setBotCount] = useState(3);
   const [nickname, setNickname] = useState('');
-  const [roomCode, setRoomCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [roomCode, setRoomCode] = useState(() => invitedRoom(window.location.hash));
+  const [localBusy, setLocalBusy] = useState(false);
   const [howToOpen, setHowToOpen] = useState(false);
   const [peekedIds, setPeekedIds] = useState<string[]>([]);
+  const busy = isBusy || localBusy;
 
   const trimmedNickname = nickname.trim();
   const normalizedCode = roomCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
@@ -86,22 +98,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const handleCreate = async (e: React.FormEvent | React.MouseEvent, solo = false) => {
     e.preventDefault();
     if ((!solo && !trimmedNickname) || busy) return;
-    setBusy(true);
+    setLocalBusy(true);
     try {
       await onCreateRoom(trimmedNickname || 'Player', solo ? botCount : undefined);
     } finally {
-      setBusy(false);
+      setLocalBusy(false);
     }
   };
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trimmedNickname || normalizedCode.length !== 6 || busy) return;
-    setBusy(true);
+    setLocalBusy(true);
     try {
       await onJoinRoom(normalizedCode, trimmedNickname);
     } finally {
-      setBusy(false);
+      setLocalBusy(false);
     }
   };
 
@@ -178,7 +190,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
 
         <section className="launch-bar" aria-label="Launch game">
-          <form className="launch-row launch-row--primary" onSubmit={handleCreate}>
+          <form className="launch-row launch-row--primary" onSubmit={normalizedCode.length === 6 ? handleJoin : handleCreate}>
             <div className="launch-nick">
               <label className="kabbo-sr-only" htmlFor="kabbo-nickname">
                 Nickname
@@ -196,12 +208,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
 
             <button
-              type="submit"
+              type="button"
+              onClick={handleCreate}
               className="kabbo-btn kabbo-btn--primary launch-create"
               disabled={busy || !trimmedNickname}
             >
               <Plus size={19} strokeWidth={2.8} aria-hidden="true" />
-              {busy ? 'Working…' : 'Create room'}
+              {busy ? (busyLabel ?? 'Working…') : 'Create room'}
             </button>
 
             <div className="launch-bots">
@@ -255,10 +268,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
             <span className="launch-meta">
               <LockKeyhole size={13} aria-hidden="true" />
-              2–6 players · Private rooms
+              {normalizedCode.length !== 6 ? 'Private rooms · No account'
+                : trimmedNickname ? 'Ready to join' : 'Enter a nickname to join'}
             </span>
           </form>
 
+          {busy && onCancelPending && (
+            <div className="launch-hint" role="status">
+              <span>{busyLabel ?? 'Connecting…'}</span>{' '}
+              <button
+                type="button"
+                className="kabbo-btn kabbo-btn--ghost"
+                onClick={onCancelPending}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
           {normalizedCode && (!trimmedNickname || normalizedCode.length < 6) && (
             <p className="launch-hint">
               {!trimmedNickname
@@ -267,9 +293,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </p>
           )}
           {error && (
-            <p role="alert" className="kabbo-notice kabbo-notice--error launch-error">
-              {error}
-            </p>
+            <div role="alert" className="kabbo-notice kabbo-notice--error launch-error">
+              <span>{error}</span>
+              {!busy && canRetryRestore && onRetryRestore && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="kabbo-btn kabbo-btn--ghost"
+                    data-testid="retry-restore-btn"
+                    onClick={onRetryRestore}
+                  >
+                    Retry
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </section>
       </main>

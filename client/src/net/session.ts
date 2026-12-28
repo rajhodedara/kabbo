@@ -7,6 +7,27 @@ export interface RoomSession {
   sessionToken: string;
 }
 
+export interface StateUpdateMeta {
+  authoritative: boolean;
+}
+
+export interface SessionConnectionHandlers {
+  onState: (state: ProjectedGameState, meta?: StateUpdateMeta) => void;
+  onKicked: (reason: string) => void;
+  onConnectionChange?: (connected: boolean) => void;
+  onConnectError?: (reason: string) => void;
+}
+
+export interface SessionConnection {
+  isConnected(): boolean;
+  getBindingGeneration(): number;
+  connect(session: RoomSession, handlers: SessionConnectionHandlers): void;
+  sendAction(matchId: number, action: ClientAction, turnId?: number): Promise<ActionAck | null>;
+  syncClock(): Promise<{ serverNowMs: number } | null>;
+  resync(): Promise<ProjectedGameState | null>;
+  disconnect(): void;
+}
+
 const STORAGE_KEY_PREFIX = 'kabbo:session:';
 const ACTIVE_ROOM_KEY = 'kabbo:activeRoom';
 
@@ -40,7 +61,21 @@ export function clearRoomSession(roomCode: string): void {
   }
 }
 
-export class KabboClientConnection {
+function matchesScope(
+  incoming: ProjectedGameState,
+  roomCode: string | undefined,
+  viewerId: string | undefined,
+): boolean {
+  if (roomCode !== undefined && incoming.roomCode !== undefined && incoming.roomCode !== roomCode) {
+    return false;
+  }
+  if (viewerId !== undefined && incoming.viewerId !== undefined && incoming.viewerId !== viewerId) {
+    return false;
+  }
+  return true;
+}
+
+export class KabboClientConnection implements SessionConnection {
   private socket: Socket | null = null;
   private nextSeq = 1;
   private connected = false;
@@ -48,6 +83,8 @@ export class KabboClientConnection {
   private liveMatchId = 0;
   private epoch = 0;
   private bindingGeneration = 0;
+  private boundRoomCode: string | undefined;
+  private boundViewerId: string | undefined;
 
   isConnected(): boolean {
     return this.connected && this.bound;
@@ -57,17 +94,12 @@ export class KabboClientConnection {
     return this.bindingGeneration;
   }
 
-  connect(
-    session: RoomSession,
-    handlers: {
-      onState: (state: ProjectedGameState) => void;
-      onKicked: (reason: string) => void;
-      onConnectionChange?: (connected: boolean) => void;
-      onConnectError?: (reason: string) => void;
-    },
-  ): void {
+  connect(session: RoomSession, handlers: SessionConnectionHandlers): void {
     this.disconnect();
     const myEpoch = ++this.epoch;
+    const expectedRoomCode = session.roomCode;
+    const expectedViewerId = session.playerId;
+
     const sock = io({
       auth: {
         roomCode: session.roomCode,
@@ -103,30 +135,41 @@ export class KabboClientConnection {
       'bind',
       (payload: { nextActionSeq: number; state: ProjectedGameState }) => {
         if (this.epoch !== myEpoch) return;
+        if (!matchesScope(payload.state, expectedRoomCode, expectedViewerId)) return;
+
         this.connected = true;
         this.bound = true;
         this.bindingGeneration++;
+        this.boundRoomCode = payload.state.roomCode ?? expectedRoomCode;
+        this.boundViewerId = payload.state.viewerId ?? expectedViewerId;
         this.liveMatchId = payload.state.matchId;
         this.nextSeq = payload.nextActionSeq;
         handlers.onConnectionChange?.(true);
-        handlers.onState(payload.state);
+        handlers.onState(payload.state, { authoritative: true });
       },
     );
 
     sock.on('state', (payload: { state: ProjectedGameState }) => {
-      if (this.epoch !== myEpoch) return;
+      if (this.epoch !== myEpoch || !this.bound) return;
+      if (!matchesScope(payload.state, this.boundRoomCode, this.boundViewerId)) return;
       if (payload.state.matchId >= this.liveMatchId) {
         this.liveMatchId = payload.state.matchId;
       }
-      handlers.onState(payload.state);
+      handlers.onState(payload.state, { authoritative: false });
     });
 
     sock.on('kicked', (payload: { reason: string }) => {
       if (this.epoch !== myEpoch) return;
       this.connected = false;
       this.bound = false;
+      this.boundRoomCode = undefined;
+      this.boundViewerId = undefined;
       this.epoch++;
+      sock.removeAllListeners?.();
       sock.disconnect();
+      if (this.socket === sock) {
+        this.socket = null;
+      }
       handlers.onConnectionChange?.(false);
       handlers.onKicked(payload.reason);
     });
@@ -199,6 +242,13 @@ export class KabboClientConnection {
           resolve(null);
           return;
         }
+        if (!matchesScope(res.state, this.boundRoomCode, this.boundViewerId)) {
+          resolve(null);
+          return;
+        }
+        if (res.state.matchId >= this.liveMatchId) {
+          this.liveMatchId = res.state.matchId;
+        }
         resolve(res.state);
       });
     });
@@ -208,9 +258,13 @@ export class KabboClientConnection {
     this.epoch++;
     this.connected = false;
     this.bound = false;
+    this.boundRoomCode = undefined;
+    this.boundViewerId = undefined;
     if (this.socket) {
-      this.socket.disconnect();
+      const sock = this.socket;
       this.socket = null;
+      sock.removeAllListeners?.();
+      sock.disconnect();
     }
   }
 }

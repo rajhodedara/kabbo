@@ -14,7 +14,8 @@ RUN npm run build
 
 FROM node:26-bookworm-slim AS release
 WORKDIR /app
-ENV NODE_ENV=production KABBO_BIND=0.0.0.0 PORT=3001
+ENV NODE_ENV=production KABBO_BIND=0.0.0.0 PORT=3001 DRAIN_GRACE_MS=60000
+STOPSIGNAL SIGTERM
 COPY package*.json ./
 COPY packages/shared/package.json packages/shared/
 COPY client/package.json client/

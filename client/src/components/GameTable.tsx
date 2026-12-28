@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Card, ActiveInspection } from '@kabbo/shared';
+import type { Card, ActiveInspection, TableMove } from '@kabbo/shared';
 import { PlayerHand, TableSlot } from './PlayerHand';
 import { PlayingCard } from './PlayingCard';
 import { portraitIndex } from './PlayerAvatar';
@@ -14,6 +14,7 @@ export interface TableSeat {
 }
 
 export interface GameTableProps {
+  highlightedMove?: TableMove | null;
   seats: TableSeat[];
   centerContent?: React.ReactNode;
   canDraw?: boolean;
@@ -57,6 +58,7 @@ function seatStatus(seat: TableSeat, isActive: boolean): string {
 }
 
 export const GameTable: React.FC<GameTableProps> = ({
+  highlightedMove = null,
   seats,
   centerContent,
   canDraw = false,
@@ -130,6 +132,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         <div className="kabbo-hero__row">
           <PlayerHand
+            highlightedMove={highlightedMove}
             playerId={localSeat.playerId}
             playerName={localSeat.nickname}
             inspections={inspections.filter((i) => i.targetPlayerId === localSeat.playerId)}
@@ -221,6 +224,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         </span>
                       </header>
                       <PlayerHand
+                        highlightedMove={highlightedMove}
                         playerId={seat.playerId}
                         playerName={seat.nickname}
                         inspections={inspections.filter(

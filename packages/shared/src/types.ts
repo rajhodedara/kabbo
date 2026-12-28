@@ -72,14 +72,22 @@ export interface MatchResults {
   outcome?: 'NORMAL' | 'FORFEIT' | 'NO_WINNER';
 }
 
-export interface PendingPowerState {
-  powerType: 'JACK' | 'QUEEN' | 'KING';
-  stage: 'SELECT_TARGET' | 'KING_DECISION';
-  targetPlayerId?: string;
-  targetSlotIndex?: number;
-}
+export type PendingPowerState =
+  | { stage: 'SELECT_TARGET'; powerType: 'JACK' | 'QUEEN' | 'KING' }
+  | { stage: 'KING_DECISION'; powerType: 'KING'; targetPlayerId: string; targetSlotIndex: number };
+
+/** Completed public moves only. Never include a draw, inspection or card ID. */
+export type TableMove = { actor: string } & (
+  | { kind: 'jack' | 'queen' | 'kingSkip' | 'discard' | 'call' | 'burst' | 'miss' | 'transfer' }
+  | { kind: 'exchange'; slot: number }
+  | { kind: 'kingSwap'; slot: number; other: string; otherSlot: number }
+);
 
 export interface ProjectedGameState {
+  /** Only on the live update for this action. */
+  moveCue?: TableMove;
+  /** Public activation only. Target, inspection and card stay private. */
+  powerCue?: { actor: string; power: PendingPowerState['powerType'] };
   roomCode: string;
   matchId: number;
   turnId: number;
@@ -92,6 +100,8 @@ export interface ProjectedGameState {
   topDiscard: Card | null;
   myPendingDraw: Card | null;
   myPendingPower: PendingPowerState | null;
+  /** Viewer only, while selecting initial peeks. Contains no card values. */
+  myInitialPeekSlots?: number[];
   currentTurnPlayerId: string | null;
   peekDeadlineMs: number | null;
   turnDeadlineMs: number | null;

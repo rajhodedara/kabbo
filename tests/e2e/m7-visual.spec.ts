@@ -74,18 +74,36 @@ test.describe('M7 visual, responsive, keyboard, and motion checks', () => {
     await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
   });
 
-  test('deterministic visual snapshots for Home and Fixture 6-seat table', async ({ page, browserName }) => {
-    const screenshot = { animations: 'disabled', timeout: browserName === 'webkit' ? 15000 : 5000 } as const;
+  test('deterministic visual snapshot: home 390x844', async ({ page, browserName }) => {
+    const screenshot = {
+      animations: 'disabled',
+      timeout: browserName === 'webkit' ? 15000 : 5000,
+    } as const;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot('home-390x844.png', screenshot);
+  });
 
+  test('deterministic visual snapshot: fixture 6-seat 390x844', async ({ page, browserName }) => {
+    const screenshot = {
+      animations: 'disabled',
+      timeout: browserName === 'webkit' ? 15000 : 5000,
+    } as const;
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?fixture=1');
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot('fixture-6seat-390x844.png', screenshot);
+  });
 
+  test('deterministic visual snapshot: fixture 6-seat 1280x800', async ({ page, browserName }) => {
+    const screenshot = {
+      animations: 'disabled',
+      timeout: browserName === 'webkit' ? 15000 : 5000,
+    } as const;
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?fixture=1');
+    await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot('fixture-6seat-1280x800.png', screenshot);
   });
 });

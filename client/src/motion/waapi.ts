@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { ProjectedGameState } from '@kabbo/shared';
+import type { ProjectedGameState, TableMove } from '@kabbo/shared';
 import type { TableAudio } from './audio';
 
 type Snapshot = ReturnType<typeof snapshot>;
@@ -19,6 +19,7 @@ function snapshot(s: ProjectedGameState) {
     discardId: s.opportunity?.discardId,
     discard: s.topDiscard && s.topDiscard.suit + s.topDiscard.rank,
     inspections: s.activeInspections.map((i) => i.inspectionId),
+    revision: s.stateRevision,
     burst: s.opportunity?.status,
     penaltyCounts,
   };
@@ -162,39 +163,73 @@ function triggerPenaltyFlight(
 
 }
 
+function slotBack(id: string, slot: number) {
+  return findSeatEl(id)?.querySelector<HTMLElement>(`[data-slot="${slot}"] .kabbo-card--back`);
+}
+
+// Move only a generated card back, never a copy of a private face.
+function flyBack(from: DOMRect, to: DOMRect, animations: Set<Animation>,
+  kind: 'swap' | 'exchange', duration: number, delay = 0, tilt = 1) {
+  const dx = to.left - from.left + (to.width - from.width) / 2;
+  const dy = to.top - from.top + (to.height - from.height) / 2;
+  const distance = Math.hypot(dx, dy);
+  if (!distance || !from.width || !to.width) return;
+  const bend = Math.min(distance / 3, Math.max(from.width, to.width) * 0.85);
+  const ghost = spawnGhost(from, from);
+  ghost.classList.add(kind + '-flight');
+  const star = document.createElement('span');
+  star.className = 'kabbo-card__back-star';
+  ghost.append(star);
+  const frames = Array.from({ length: 13 }, (_, index) => {
+    const t = index / 12;
+    const arc = Math.sin(Math.PI * t);
+    const x = dx * t - dy / distance * bend * arc;
+    const y = dy * t + dx / distance * bend * arc;
+    const scale = 1 + (to.width / from.width - 1) * t;
+    return { transform: `translate(${x}px, ${y}px) rotate(${tilt * arc * 10}deg) scale(${scale})` };
+  });
+  const flight = ghost.animate(frames, { duration, delay, easing: 'ease-in-out', fill: 'backwards' });
+  trackAnimation(animations, flight, () => ghost.remove());
+}
+
+function hideBack(card: HTMLElement, duration: number, animations: Set<Animation>) {
+  // Keep the real button interactive and its numbered marker visible.
+  trackAnimation(animations, card.animate([{ opacity: 0 }, { opacity: 0 }], { duration }));
+}
+
 function triggerKingSwapArcs(
-  fromEl: Element,
-  toEl: Element,
+  move: Extract<TableMove, { kind: 'kingSwap' }>,
   animations: Set<Animation>,
 ) {
-  if (!fromEl.animate) return;
-  const size = fromEl.getBoundingClientRect();
-  const a = fromEl.getBoundingClientRect();
-  const b = toEl.getBoundingClientRect();
-  const dx = b.left - a.left + (b.width - a.width) / 2;
-  const dy = b.top - a.top + (b.height - a.height) / 2;
+  const first = slotBack(move.actor, move.slot);
+  const second = slotBack(move.other, move.otherSlot);
+  if (!first?.animate || !second?.animate) return;
+  const a = first.getBoundingClientRect();
+  const b = second.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const duration = 2 * 280;
+  flyBack(a, b, animations, 'swap', duration);
+  flyBack(b, a, animations, 'swap', duration, 0, -1);
+  hideBack(first, duration, animations);
+  hideBack(second, duration, animations);
+}
 
-  const ghostA = spawnGhost(size, a);
-  const animA = ghostA.animate(
-    [
-      { transform: 'scale(0.88) rotate(-8deg)', opacity: 0.95 },
-      { transform: `translate(${dx * 0.5 - 24}px,${dy * 0.5 - 26}px) rotate(10deg) scale(0.96)`, offset: 0.5 },
-      { transform: `translate(${dx}px,${dy}px) scale(0.82) rotate(6deg)`, opacity: 0 },
-    ],
-    { duration: 260, easing: EASE_OUT },
-  );
-  trackAnimation(animations, animA, () => ghostA.remove());
-
-  const ghostB = spawnGhost(size, b);
-  const animB = ghostB.animate(
-    [
-      { transform: 'scale(0.88) rotate(8deg)', opacity: 0.95 },
-      { transform: `translate(${-dx * 0.5 + 24}px,${-dy * 0.5 + 20}px) rotate(-10deg) scale(0.96)`, offset: 0.5 },
-      { transform: `translate(${-dx}px,${-dy}px) scale(0.82) rotate(-6deg)`, opacity: 0 },
-    ],
-    { duration: 260, easing: EASE_OUT },
-  );
-  trackAnimation(animations, animB, () => ghostB.remove());
+function triggerExchange(
+  move: Extract<TableMove, { kind: 'exchange' }>,
+  drawn: DOMRect | null,
+  animations: Set<Animation>,
+) {
+  const card = slotBack(move.actor, move.slot);
+  const discard = document.querySelector('.kabbo-pile--discard .kabbo-card--face');
+  if (!card?.animate || !discard) return;
+  const slot = card.getBoundingClientRect();
+  const pile = discard.getBoundingClientRect();
+  const origin = drawn ?? document.querySelector('.kabbo-pile--draw')?.getBoundingClientRect();
+  if (!slot.width || !pile.width || !origin?.width) return;
+  // Let the old card clear the slot before the incoming card lands.
+  flyBack(slot, pile, animations, 'exchange', 280);
+  flyBack(origin, slot, animations, 'exchange', 280, 150, -1);
+  hideBack(card, 430, animations);
 }
 
 export function useTableEffects(
@@ -204,11 +239,13 @@ export function useTableEffects(
   audio: TableAudio,
 ) {
   const last = useRef<Snapshot | null>(null);
+  const drawnPosition = useRef<DOMRect | null>(null);
   const flights = useRef(new Set<Animation>());
   const dealt = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     const cancel = () => {
+      drawnPosition.current = null;
       flights.current.forEach((animation) => animation.cancel());
       flights.current.clear();
     };
@@ -283,13 +320,17 @@ export function useTableEffects(
       }
     }
 
-    const discarded = Boolean(now.discard &&
-      (prev.discard !== now.discard || (now.discardId && now.discardId !== prev.discardId)));
-    if (discarded) {
-      audio.card();
-      const face = document.querySelector('.kabbo-pile--discard .kabbo-card--face');
-      if (face && !still) settle(face, flights.current);
-      return;
+    const drawn = drawnPosition.current;
+    drawnPosition.current = document.querySelector('.drawn-card__face')?.getBoundingClientRect() ?? null;
+    if (state.moveCue && 'slot' in state.moveCue) {
+      if (prev.revision !== now.revision) {
+        audio.card();
+        if (!still) {
+          if (state.moveCue.kind === 'kingSwap') triggerKingSwapArcs(state.moveCue, flights.current);
+          else triggerExchange(state.moveCue, state.moveCue.actor === state.viewerId ? drawn : null, flights.current);
+        }
+      }
+      return; // Avoid a third, competing discard flight.
     }
     if (penalty || now.count >= prev.count || !deck) return;
     audio.card();
@@ -316,18 +357,4 @@ export function useTableEffects(
       ], { delay: 105, duration: 125, easing: EASE_OUT, fill: 'backwards' }));
     }
   }, [state, live, reduced, audio]);
-
-  // Only an accepted swap warrants a flight. A skip also clears the power.
-  return (ownSlot: number) => {
-    const power = state?.myPendingPower;
-    if (!state || !power?.targetPlayerId || power.targetSlotIndex == null ||
-        !live || document.hidden || isMotionReduced(reduced) ||
-        last.current?.match !== state.matchId || last.current.room !== state.roomCode) return;
-    const source = document.querySelector(`[data-testid="${CSS.escape(state.viewerId)}-${ownSlot}"]`);
-    const target = document.querySelector(`[data-testid="${CSS.escape(power.targetPlayerId)}-${power.targetSlotIndex}"]`);
-    if (source && target) {
-      audio.card();
-      triggerKingSwapArcs(source, target, flights.current);
-    }
-  };
 }

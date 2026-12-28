@@ -1,7 +1,8 @@
 # Kabbo — Canonical Requirements (`REQUIREMENTS.md`)
 
-**Status:** Canonical Approved MVP Specification  
-**Scope:** Browser-based real-time multiplayer adaptation of Kabbo (Private Rooms MVP). Post-MVP features (public matchmaking, bots, mixed human/bot rooms, automatic bot takeover, chat/reactions, polish beyond the approved UI scope) are excluded from MVP implementation.
+**Status** — Approved specification including the current bot scope and retry semantics.
+
+**Scope:** Browser-based real-time multiplayer adaptation of Kabbo (Private Rooms), including solo and mixed human/bot rooms supported in the current codebase (superseding the earlier MVP exclusion of bots). Post-MVP items (public matchmaking, automatic bot takeover, chat/reactions, polish beyond the approved UI scope) remain excluded.
 
 ---
 
@@ -91,5 +92,5 @@
 
 - **Hidden-Information Security:** Allowlisted `ProjectedGameState` only; runtime Zod validation on all untrusted payloads; payload size/rate limits; nickname validation; HTTPS/WSS in production; `crypto.randomInt` CSPRNG for shuffling.
 - **UI/UX:** Responsive **circular table on desktop and mobile** (validated via an early isolated 6-player mobile layout prototype before full UI polish), stable card slot positions (never compact/reorder), direct-tap bursting, clear mode indicators, non-blocking animations, reduced-motion & mute settings, and accessible non-color-only indicators.
-- **Delivery and fairness.** Send fresh, allowlisted viewer snapshots only to the current seat owner. No duplicate inspection channel or automatic Socket.IO packet recovery. Validate scoped command IDs and monotonic per-seat sequences. Send bursts immediately without waiting for earlier acknowledgments. Order commands by server ingress, processing due deadlines first. See [ARCHITECTURE.md](ARCHITECTURE.md) §§5–9.
+- **Delivery and fairness.** Send fresh, allowlisted viewer snapshots only to the current seat owner. No duplicate inspection channel or automatic Socket.IO packet recovery. Validate scoped command IDs and monotonic per-seat sequences. Send bursts immediately without waiting for earlier acknowledgments. Order commands by server ingress, processing due deadlines first. *Dropped `START_MATCH` ack exception:* because a successful `START_MATCH` advances `matchId` and retires old-epoch deduplication state, retrying an already-accepted `START_MATCH` returns `STALE_MATCH` rather than `duplicate: true`; clients recover by reconciling against the authoritative `state` broadcast/resync. See [ARCHITECTURE.md](ARCHITECTURE.md) §§5–9.
 - **Presentation.** Preserve [UI_UX_SPEC.md](UI_UX_SPEC.md). Distinguish open, claimed (late penalty risk) and expired opportunities explicitly. Include initial avatars with optional custom selection from presets, expressive non-blocking action animations, a dramatic KABBO! announcement and celebratory, skippable final reveal with sorted scores, tie and forfeit handling. Respect accessibility settings throughout.

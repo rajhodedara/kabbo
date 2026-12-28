@@ -11,8 +11,15 @@ try {
   const loadMode = process.argv.includes('--isolated-load');
   if (release && !origin) throw new Error('Production requires explicit allowed origins');
   if (operatorToken && operatorToken.length < 32) throw new Error('Operator token is too short');
+  const rawDrainGrace = process.env.DRAIN_GRACE_MS;
+  const drainGraceMs =
+    rawDrainGrace !== undefined && rawDrainGrace !== '' ? Number(rawDrainGrace) : 60_000;
+  if (!Number.isFinite(drainGraceMs) || drainGraceMs < 0) {
+    throw new Error('DRAIN_GRACE_MS must be a non-negative finite number');
+  }
   const srv = await startKabboServer(port, {
     host: process.env.KABBO_BIND ?? '127.0.0.1',
+    drainGraceMs,
     ...(release ? { staticDirectory: fileURLToPath(new URL('../../client/dist/', import.meta.url)) } : {}),
     ...(operatorToken ? { operatorToken } : {}),
     ...(trustedProxyIp ? { trustedProxyIp } : {}),
@@ -21,11 +28,23 @@ try {
   logOperation('listening');
 
   let stopping = false;
+  let forcing = false;
   const shutdown = async () => {
-    if (stopping) return;
+    if (forcing) return;
+    if (stopping) {
+      forcing = true;
+      try {
+        await srv.close();
+        logOperation('stopped');
+      } catch {
+        logOperation('shutdown_failed', console.error);
+        process.exitCode = 1;
+      }
+      return;
+    }
     stopping = true;
     try {
-      await srv.close();
+      await srv.drainAndClose(drainGraceMs);
       logOperation('stopped');
     } catch {
       logOperation('shutdown_failed', console.error);

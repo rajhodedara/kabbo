@@ -1,6 +1,7 @@
 import { TableBot, thinkTime } from './tableBot.js';
+import { describeTableMove } from './tableMoves.js';
+import type { TableMove } from '@kabbo/shared';
 import {
-  LIMITS,
   type ActionAck,
   type ActionEnvelope,
   type GameConfig,
@@ -8,7 +9,8 @@ import {
   type PublicEvent,
   type ReasonCode,
 } from '@kabbo/shared';
-import { getEarliestDeadline } from './deadlines.js';
+import { CommandLedger } from './commandLedger.js';
+import { getEarliestDeadline } from '../domain/deadlines.js';
 import { apply, createInitialLobbyState } from '../domain/kabboEngine.js';
 import type { Command, InternalGameState } from '../domain/model.js';
 import { projectStateForPlayer } from '../domain/projection.js';
@@ -24,12 +26,9 @@ export interface RoomControllerDeps {
   onBindCommitted?: (playerId: string, socketId: string) => void;
   onRevokeSeat?: (playerId: string, reason: string) => void;
   onStateSettled?: (state: InternalGameState) => void;
+  onPendingAdmissionSettled?: () => void;
   onCorrupted?: () => void;
-}
-
-interface DedupEntry {
-  payloadHash: string;
-  ack: ActionAck;
+  isDraining?: () => boolean;
 }
 
 const TURN_SCOPED_ACTIONS = new Set([
@@ -44,14 +43,6 @@ const TURN_SCOPED_ACTIONS = new Set([
   'CALL_KABBO',
 ]);
 
-function computePayloadHash(envelope: ActionEnvelope): string {
-  return JSON.stringify({
-    action: envelope.action,
-    actionSeq: envelope.actionSeq,
-    turnId: envelope.turnId ?? null,
-  });
-}
-
 export class RoomController {
   private state: InternalGameState;
   private queue: Promise<unknown> = Promise.resolve();
@@ -59,15 +50,14 @@ export class RoomController {
   private readonly playerBySocket = new Map<string, string>();
   private readonly hasBoundEver = new Set<string>();
   private readonly reservationDeadlines = new Map<string, number>();
-  private readonly highWaterSeq = new Map<string, number>();
-  private readonly dedupBySeat = new Map<string, Map<string, DedupEntry>>();
-  private readonly dedupOrderBySeat = new Map<string, string[]>();
+  private readonly ledger = new CommandLedger();
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private wakeGeneration = 0;
   private lastStampedAt = 0;
   private nextIngressSeq = 0;
   private queuedActions = 0;
   private queuedTasks = 0;
+  private pendingStartAdmissions = 0;
   private disposed = false;
   private corrupted = false;
   private readonly bots = new Map<string, TableBot>();
@@ -83,6 +73,10 @@ export class RoomController {
       queuedActions: this.queuedActions,
       queuedTasks: this.queuedTasks,
     };
+  }
+
+  hasPendingStartAdmission(): boolean {
+    return this.pendingStartAdmissions > 0;
   }
 
   private schedule<T>(run: () => T): Promise<T> {
@@ -106,12 +100,12 @@ export class RoomController {
     return this.state.config;
   }
 
-  getSnapshot(viewerId: string): ProjectedGameState {
-    return projectStateForPlayer(this.state, viewerId, this.deps.now());
+  getSnapshot(viewerId: string, now = this.deps.now()): ProjectedGameState {
+    return projectStateForPlayer(this.state, viewerId, now);
   }
 
   getNextActionSeq(playerId: string): number {
-    return (this.highWaterSeq.get(`${playerId}:${this.state.matchId}`) ?? 0) + 1;
+    return this.ledger.getNextActionSeq(playerId, this.state.matchId);
   }
 
   getPhase() {
@@ -135,19 +129,7 @@ export class RoomController {
     const playerId = this.playerBySocket.get(socketId);
     if (!playerId || this.socketByPlayer.get(playerId) !== socketId) return null;
     if (envelope.matchId !== this.state.matchId) return null;
-    const seatKey = `${playerId}:${envelope.matchId}`;
-    const cached = this.dedupBySeat.get(seatKey)?.get(envelope.requestId);
-    if (!cached) return null;
-    if (cached.payloadHash !== computePayloadHash(envelope)) {
-      return {
-        requestId: envelope.requestId,
-        matchId: envelope.matchId,
-        accepted: false,
-        reason: 'PAYLOAD_MISMATCH',
-        stateRevision: this.state.stateRevision,
-      };
-    }
-    return { ...cached.ack, duplicate: true };
+    return this.ledger.lookup(playerId, envelope, this.state.stateRevision);
   }
 
   private expireDueReservations(stampedAt: number): void {
@@ -204,7 +186,7 @@ export class RoomController {
       if (this.disposed || this.corrupted) return;
       const prevState = this.state;
       const transition = apply(this.state, command, stampedAt, this.deps.randomInt);
-      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
+      this.commitTransition(prevState, transition.state, transition.accepted, transition.events, command, transition.reason);
     });
     const safe = task.catch((err) => this.handleQueueError(err));
     this.queue = safe;
@@ -273,7 +255,7 @@ export class RoomController {
         this.deps.randomInt,
       );
       this.commitTransition(prevState, transition.state, true, transition.events);
-      return projectStateForPlayer(this.state, playerId, this.deps.now());
+      return this.getSnapshot(playerId);
     });
     this.queue = task.catch((err) => {
       if (err instanceof Error && (err.message === 'SEAT_REVOKED' || err.message === 'ROOM_DISPOSED')) {
@@ -334,148 +316,150 @@ export class RoomController {
       });
     }
     const stampedAt = this.stampNow();
+    const enqueuedWhileDraining = this.deps.isDraining?.() === true;
+    const isPreDrainStart = !enqueuedWhileDraining && envelope.action.type === 'START_MATCH';
+    if (isPreDrainStart) {
+      this.pendingStartAdmissions++;
+    }
+    let pendingSettled = false;
+    const settlePendingStart = () => {
+      if (!isPreDrainStart || pendingSettled) return;
+      pendingSettled = true;
+      if (this.pendingStartAdmissions > 0) this.pendingStartAdmissions--;
+      this.deps.onPendingAdmissionSettled?.();
+    };
     const enqueuedAt = performance.now();
     this.queuedActions++;
     const task = this.schedule(() => {
-      this.queuedActions--;
-      recordQueueWait?.(performance.now() - enqueuedAt);
-      if (this.disposed || this.corrupted) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'UNAUTHORIZED',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
-
-      const playerId = this.playerBySocket.get(socketId);
-      if (!playerId || this.socketByPlayer.get(playerId) !== socketId) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'UNAUTHORIZED',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
-
-      // Expire any due lobby reservations before START_MATCH / deadlines
-      this.expireDueReservations(stampedAt);
-
-      // Settle due deadlines first so turnId, phase, and expired grants are current at stampedAt
-      const prevBeforeSettle = this.state;
-      const settledTransition = apply(
-        this.state,
-        { type: 'ADVANCE_DEADLINES' },
-        stampedAt,
-        this.deps.randomInt,
-      );
-      this.commitTransition(prevBeforeSettle, settledTransition.state, false, settledTransition.events);
-
-      if (this.disposed || this.socketByPlayer.get(playerId) !== socketId) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'UNAUTHORIZED',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
-
-      const seatKey = `${playerId}:${envelope.matchId}`;
-      const payloadHash = computePayloadHash(envelope);
-      let cache = this.dedupBySeat.get(seatKey);
-      let order = this.dedupOrderBySeat.get(seatKey);
-
-      const cached = cache?.get(envelope.requestId);
-      if (cached) {
-        if (cached.payloadHash !== payloadHash) {
+      try {
+        this.queuedActions--;
+        recordQueueWait?.(performance.now() - enqueuedAt);
+        if (this.disposed || this.corrupted) {
           return {
             requestId: envelope.requestId,
             matchId: envelope.matchId,
             accepted: false,
-            reason: 'PAYLOAD_MISMATCH',
+            reason: 'UNAUTHORIZED',
             stateRevision: this.state.stateRevision,
           } satisfies ActionAck;
         }
-        return { ...cached.ack, duplicate: true };
-      }
 
-      if (envelope.matchId !== this.state.matchId) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'STALE_MATCH',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
+        const playerId = this.playerBySocket.get(socketId);
+        if (!playerId || this.socketByPlayer.get(playerId) !== socketId) {
+          return {
+            requestId: envelope.requestId,
+            matchId: envelope.matchId,
+            accepted: false,
+            reason: 'UNAUTHORIZED',
+            stateRevision: this.state.stateRevision,
+          } satisfies ActionAck;
+        }
 
-      if (!cache) {
-        cache = new Map();
-        order = [];
-        this.dedupBySeat.set(seatKey, cache);
-        this.dedupOrderBySeat.set(seatKey, order);
-      }
+        // Expire any due lobby reservations before START_MATCH / deadlines
+        this.expireDueReservations(stampedAt);
 
-      const seqKey = `${playerId}:${envelope.matchId}`;
-      const prevSeq = this.highWaterSeq.get(seqKey) ?? 0;
-      if (envelope.actionSeq <= prevSeq) {
-        return {
-          requestId: envelope.requestId,
-          matchId: envelope.matchId,
-          accepted: false,
-          reason: 'STALE_SEQUENCE',
-          stateRevision: this.state.stateRevision,
-        } satisfies ActionAck;
-      }
-      this.highWaterSeq.set(seqKey, envelope.actionSeq);
+        // Settle due deadlines first so turnId, phase, and expired grants are current at stampedAt
+        const prevBeforeSettle = this.state;
+        const settledTransition = apply(
+          this.state,
+          { type: 'ADVANCE_DEADLINES' },
+          stampedAt,
+          this.deps.randomInt,
+        );
+        this.commitTransition(prevBeforeSettle, settledTransition.state, false, settledTransition.events);
 
-      if (TURN_SCOPED_ACTIONS.has(envelope.action.type)) {
-        if (envelope.turnId === undefined || envelope.turnId !== this.state.turnId) {
-          const reason: ReasonCode = envelope.turnId === undefined ? 'INVALID_PAYLOAD' : 'STALE_TURN';
+        if (this.disposed || this.socketByPlayer.get(playerId) !== socketId) {
+          return {
+            requestId: envelope.requestId,
+            matchId: envelope.matchId,
+            accepted: false,
+            reason: 'UNAUTHORIZED',
+            stateRevision: this.state.stateRevision,
+          } satisfies ActionAck;
+        }
+
+        const existingAck = this.ledger.lookup(playerId, envelope, this.state.stateRevision);
+        if (existingAck) {
+          return existingAck;
+        }
+
+        if (envelope.matchId !== this.state.matchId) {
+          return {
+            requestId: envelope.requestId,
+            matchId: envelope.matchId,
+            accepted: false,
+            reason: 'STALE_MATCH',
+            stateRevision: this.state.stateRevision,
+          } satisfies ActionAck;
+        }
+
+        if (this.ledger.isStaleSequence(playerId, envelope.matchId, envelope.actionSeq)) {
+          return {
+            requestId: envelope.requestId,
+            matchId: envelope.matchId,
+            accepted: false,
+            reason: 'STALE_SEQUENCE',
+            stateRevision: this.state.stateRevision,
+          } satisfies ActionAck;
+        }
+        this.ledger.advanceHighWaterSeq(playerId, envelope.matchId, envelope.actionSeq);
+
+        if (TURN_SCOPED_ACTIONS.has(envelope.action.type)) {
+          if (envelope.turnId === undefined || envelope.turnId !== this.state.turnId) {
+            const reason: ReasonCode = envelope.turnId === undefined ? 'INVALID_PAYLOAD' : 'STALE_TURN';
+            const ack: ActionAck = {
+              requestId: envelope.requestId,
+              matchId: this.state.matchId,
+              accepted: false,
+              reason,
+              stateRevision: this.state.stateRevision,
+            };
+            this.ledger.record(playerId, envelope, ack);
+            return ack;
+          }
+        }
+
+        if (
+          enqueuedWhileDraining &&
+          (envelope.action.type === 'START_MATCH' || envelope.action.type === 'OPT_IN_REMATCH')
+        ) {
           const ack: ActionAck = {
             requestId: envelope.requestId,
             matchId: this.state.matchId,
             accepted: false,
-            reason,
+            reason: 'INVALID_PHASE',
             stateRevision: this.state.stateRevision,
           };
-          cache.set(envelope.requestId, { payloadHash, ack });
-          order!.push(envelope.requestId);
-          if (order!.length > LIMITS.dedupCacheSize) {
-            const evicted = order!.shift()!;
-            cache.delete(evicted);
-          }
+          this.ledger.record(playerId, envelope, ack);
           return ack;
         }
+
+        const prevState = this.state;
+        const cmd = this.toCommand(playerId, envelope);
+        const transition = apply(this.state, cmd, stampedAt, this.deps.randomInt);
+        this.commitTransition(prevState, transition.state, transition.accepted, transition.events, cmd, transition.reason);
+
+        const ack: ActionAck = {
+          requestId: envelope.requestId,
+          matchId: this.state.matchId,
+          accepted: transition.accepted,
+          reason: transition.reason,
+          stateRevision: this.state.stateRevision,
+          ...(transition.penaltyDealt !== undefined
+            ? { penaltyDealt: transition.penaltyDealt }
+            : {}),
+        };
+
+        // Only record into the ledger when the match epoch did not advance;
+        // epoch-advancing transitions retire the old epoch inside commitTransition.
+        if (this.state.matchId === envelope.matchId) {
+          this.ledger.record(playerId, envelope, ack);
+        }
+
+        return ack;
+      } finally {
+        settlePendingStart();
       }
-
-      const prevState = this.state;
-      const cmd = this.toCommand(playerId, envelope);
-      const transition = apply(this.state, cmd, stampedAt, this.deps.randomInt);
-      this.commitTransition(prevState, transition.state, transition.accepted, transition.events);
-
-      const ack: ActionAck = {
-        requestId: envelope.requestId,
-        matchId: this.state.matchId,
-        accepted: transition.accepted,
-        reason: transition.reason,
-        stateRevision: this.state.stateRevision,
-        ...(transition.penaltyDealt !== undefined
-          ? { penaltyDealt: transition.penaltyDealt }
-          : {}),
-      };
-
-      cache.set(envelope.requestId, { payloadHash, ack });
-      order!.push(envelope.requestId);
-      if (order!.length > LIMITS.dedupCacheSize) {
-        const evicted = order!.shift()!;
-        cache.delete(evicted);
-      }
-
-      return ack;
     });
     this.queue = task.catch((err) => this.handleQueueError(err));
     return task;
@@ -503,6 +487,7 @@ export class RoomController {
 
   dispose(): void {
     this.disposed = true;
+    this.pendingStartAdmissions = 0;
     this.resetBots();
     this.wakeGeneration++;
     if (this.wakeTimer) {
@@ -513,9 +498,7 @@ export class RoomController {
     this.playerBySocket.clear();
     this.hasBoundEver.clear();
     this.reservationDeadlines.clear();
-    this.highWaterSeq.clear();
-    this.dedupBySeat.clear();
-    this.dedupOrderBySeat.clear();
+    this.ledger.clear();
   }
 
   private commitTransition(
@@ -523,6 +506,8 @@ export class RoomController {
     nextState: InternalGameState,
     accepted: boolean,
     events: PublicEvent[],
+    command?: Command,
+    reason: ReasonCode = 'OK',
   ): void {
     this.state = nextState;
 
@@ -542,44 +527,35 @@ export class RoomController {
         }
         this.hasBoundEver.delete(prevPlayer.id);
         this.reservationDeadlines.delete(prevPlayer.id);
-        const prefix = `${prevPlayer.id}:`;
-        for (const k of this.dedupBySeat.keys()) {
-          if (k.startsWith(prefix)) this.dedupBySeat.delete(k);
-        }
-        for (const k of this.dedupOrderBySeat.keys()) {
-          if (k.startsWith(prefix)) this.dedupOrderBySeat.delete(k);
-        }
-        for (const k of this.highWaterSeq.keys()) {
-          if (k.startsWith(prefix)) this.highWaterSeq.delete(k);
-        }
+        this.ledger.clearPlayer(prevPlayer.id);
         this.deps.onRevokeSeat?.(prevPlayer.id, reason);
       }
     }
 
     // Retire old epoch dedup & high-water marks when matchId advances
     if (nextState.matchId !== prevState.matchId) {
-      const oldSuffix = `:${prevState.matchId}`;
-      for (const k of this.dedupBySeat.keys()) {
-        if (k.endsWith(oldSuffix)) this.dedupBySeat.delete(k);
-      }
-      for (const k of this.dedupOrderBySeat.keys()) {
-        if (k.endsWith(oldSuffix)) this.dedupOrderBySeat.delete(k);
-      }
-      for (const k of this.highWaterSeq.keys()) {
-        if (k.endsWith(oldSuffix)) this.highWaterSeq.delete(k);
-      }
+      this.ledger.clearMatch(prevState.matchId);
     }
 
     if (nextState.matchId !== prevState.matchId) this.resetBots();
     this.rescheduleWake();
-    if (nextState !== prevState) {
-      this.deps.onStateSettled?.(nextState);
-    }
 
     if (!this.disposed) this.scheduleBots();
 
     if (accepted) {
-      this.broadcastState(events);
+      const power = nextState.pendingPower;
+      const activation = !prevState.pendingPower && power?.stage === 'SELECT_TARGET'
+        ? { actor: power.playerId, power: power.powerType }
+        : undefined;
+      let moveCue: TableMove | null = null;
+      if (command && 'playerId' in command &&
+          (command.type === 'KING_SWAP' || command.type === 'EXCHANGE_DRAWN' || this.bots.has(command.playerId))) {
+        moveCue = describeTableMove(command, {
+          viewerId: command.playerId,
+          myPendingPower: prevState.pendingPower,
+        }, reason);
+      }
+      this.broadcastState(events, moveCue, activation);
     } else if (nextState.stateRevision !== prevState.stateRevision) {
       const settledEvents: PublicEvent[] =
         nextState.phase !== prevState.phase
@@ -593,6 +569,10 @@ export class RoomController {
             ]
           : [];
       this.broadcastState(settledEvents);
+    }
+
+    if (nextState !== prevState) {
+      this.deps.onStateSettled?.(nextState);
     }
   }
 
@@ -628,7 +608,7 @@ export class RoomController {
           const before = projectStateForPlayer(prev, id, at);
           const result = apply(prev, command, at, this.deps.randomInt);
           bot.record(command, before, result.accepted);
-          this.commitTransition(prev, result.state, result.accepted, result.events);
+          this.commitTransition(prev, result.state, result.accepted, result.events, command, result.reason);
         }).catch(err => this.handleQueueError(err));
       }, thinkTime(command, view, this.deps.randomInt(480)));
       this.botTimers.set(id, { key, timer });
@@ -646,9 +626,7 @@ export class RoomController {
     this.socketByPlayer.clear();
     this.playerBySocket.clear();
     this.reservationDeadlines.clear();
-    this.dedupBySeat.clear();
-    this.dedupOrderBySeat.clear();
-    this.highWaterSeq.clear();
+    this.ledger.clear();
     this.hasBoundEver.clear();
     this.deps.onCorrupted?.();
     // Safe log without card identities or tokens
@@ -731,11 +709,17 @@ export class RoomController {
     }
   }
 
-  private broadcastState(events: PublicEvent[]): void {
+  private broadcastState(
+    events: PublicEvent[],
+    moveCue: TableMove | null = null,
+    powerCue?: ProjectedGameState['powerCue'],
+  ): void {
     if (this.disposed || this.corrupted) return;
     const nowMs = this.deps.now();
     for (const playerId of this.socketByPlayer.keys()) {
-      const view = projectStateForPlayer(this.state, playerId, nowMs);
+      const view = this.getSnapshot(playerId, nowMs);
+      if (moveCue) view.moveCue = moveCue;
+      if (powerCue) view.powerCue = powerCue;
       this.deps.onEmitState(playerId, view, events);
     }
   }

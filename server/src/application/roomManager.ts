@@ -1,6 +1,20 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import type { GameConfig, ProjectedGameState, PublicEvent } from '@kabbo/shared';
+import type { GameConfig, GamePhase, ProjectedGameState, PublicEvent } from '@kabbo/shared';
 import { RoomController } from './roomController.js';
+
+export interface DrainResult {
+  drainedNaturally: boolean;
+  remainingActiveRooms: number;
+}
+
+const ACTIVE_PHASES = new Set<GamePhase>([
+  'INITIAL_PEEK',
+  'PLAYING',
+  'FINAL_ROUND',
+  'FINAL_BURST_WAIT',
+]);
+
+export const DEFAULT_DRAIN_GRACE_MS = 60_000;
 
 export interface SessionRecord {
   roomCode: string;
@@ -23,6 +37,9 @@ const DEFAULT_ENDED_TTL_MS = 15 * 60_000;
 export class RoomManager {
   private readonly rooms = new Map<string, RoomEntry>();
   private stopping = false;
+  private draining = false;
+  private drainWaiters: Array<() => void> = [];
+  private drainPromise: Promise<DrainResult> | null = null;
 
   constructor(
     private readonly hooks: {
@@ -47,7 +64,7 @@ export class RoomManager {
     nickname: string,
     config?: GameConfig,
   ): Promise<SessionRecord> {
-    if (this.stopping) throw new Error('SERVER_STOPPING');
+    if (this.stopping || this.draining) throw new Error('SERVER_STOPPING');
     const roomCode = this.generateUniqueCode();
     const playerId = randomUUID();
     const token = randomBytes(32).toString('hex');
@@ -105,11 +122,21 @@ export class RoomManager {
           clearTimeout(entry.idleTimer);
           entry.idleTimer = null;
         }
+        if (this.draining && this.drainBlockingRoomCount() === 0) {
+          this.notifyDrainWaiters();
+        }
+      },
+      onPendingAdmissionSettled: () => {
+        if (this.rooms.get(roomCode) !== entry) return;
+        if (this.draining && this.drainBlockingRoomCount() === 0) {
+          this.notifyDrainWaiters();
+        }
       },
       onCorrupted: () => {
         this.hooks.onRoomCorrupted?.();
         this.disposeRoom(roomCode);
       },
+      isDraining: () => this.draining,
     });
 
     entry.controller = controller;
@@ -132,6 +159,9 @@ export class RoomManager {
     roomCode: string,
     nickname: string,
   ): Promise<{ ok: true; session: SessionRecord } | { ok: false; status: number; error: string }> {
+    if (this.stopping || this.draining) {
+      return { ok: false, status: 503, error: 'SHUTTING_DOWN' };
+    }
     const entry = this.rooms.get(roomCode.toUpperCase());
     if (!entry) {
       return { ok: false, status: 404, error: 'ROOM_NOT_FOUND' };
@@ -186,6 +216,9 @@ export class RoomManager {
     entry.tokens.clear();
     entry.controller.dispose();
     this.hooks.onRoomDisposed?.(code);
+    if (this.draining && this.drainBlockingRoomCount() === 0) {
+      this.notifyDrainWaiters();
+    }
   }
 
   disposeAll(): void {
@@ -194,9 +227,100 @@ export class RoomManager {
     }
   }
 
+  isDraining(): boolean {
+    return this.draining;
+  }
+
+  isRoomActive(roomCode: string): boolean {
+    const entry = this.rooms.get(roomCode.toUpperCase());
+    if (!entry) return false;
+    return ACTIVE_PHASES.has(entry.controller.getPhase());
+  }
+
+  activeRoomCount(): number {
+    let count = 0;
+    for (const entry of this.rooms.values()) {
+      if (ACTIVE_PHASES.has(entry.controller.getPhase())) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private drainBlockingRoomCount(): number {
+    let count = 0;
+    for (const entry of this.rooms.values()) {
+      if (
+        ACTIVE_PHASES.has(entry.controller.getPhase()) ||
+        entry.controller.hasPendingStartAdmission()
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  idleRoomCount(): number {
+    return this.rooms.size - this.activeRoomCount();
+  }
+
+  beginDrain(): void {
+    this.draining = true;
+  }
+
+  waitForActiveRooms(graceMs: number): Promise<DrainResult> {
+    this.beginDrain();
+    const initialBlocking = this.drainBlockingRoomCount();
+    if (initialBlocking === 0 || this.stopping) {
+      return Promise.resolve({
+        drainedNaturally: initialBlocking === 0,
+        remainingActiveRooms: initialBlocking,
+      });
+    }
+
+    const boundedMs = Math.max(0, Number.isFinite(graceMs) ? graceMs : DEFAULT_DRAIN_GRACE_MS);
+    return new Promise<DrainResult>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const idx = this.drainWaiters.indexOf(onChange);
+        if (idx !== -1) this.drainWaiters.splice(idx, 1);
+        const remaining = this.drainBlockingRoomCount();
+        resolve({ drainedNaturally: remaining === 0, remainingActiveRooms: remaining });
+      };
+      const onChange = () => {
+        if (this.drainBlockingRoomCount() === 0 || this.stopping) {
+          finish();
+        }
+      };
+      const timer = setTimeout(finish, boundedMs);
+      this.drainWaiters.push(onChange);
+    });
+  }
+
+  drainAndStop(graceMs: number = DEFAULT_DRAIN_GRACE_MS): Promise<DrainResult> {
+    if (this.drainPromise) return this.drainPromise;
+    this.beginDrain();
+    this.drainPromise = this.waitForActiveRooms(graceMs).then((result) => {
+      this.stop();
+      return result;
+    });
+    return this.drainPromise;
+  }
+
   stop(): void {
     this.stopping = true;
+    this.draining = true;
     this.disposeAll();
+    this.notifyDrainWaiters();
+  }
+
+  private notifyDrainWaiters(): void {
+    if (this.drainWaiters.length === 0) return;
+    const waiters = this.drainWaiters.splice(0);
+    for (const waiter of waiters) waiter();
   }
 
   operationalCounts() {

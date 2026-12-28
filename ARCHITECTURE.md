@@ -1,8 +1,10 @@
 # Kabbo — System Architecture (`ARCHITECTURE.md`)
 
-**Status:** Approved MVP design target · implementation and verification pending  
-**Stack:** Node.js LTS + TypeScript + Socket.IO (Backend) | React + Vite + TypeScript (Frontend)  
-**References** — [Canonical requirements](REQUIREMENTS.md), [execution plan](PLAN.md), [UI](UI_UX_SPEC.md), [stack](TECH_STACK.md), [historical spike results](POC_RESULTS.md).
+**Status** — Current architecture, including unified deadlines, `CommandLedger`, client session and clock ownership, and bots.
+
+**Stack** — Node.js 26, TypeScript and Socket.IO on the server. React, Vite and TypeScript in the browser.
+
+**References** — [Overview](README.md), [Canonical requirements](REQUIREMENTS.md), [runbook](docs/runbook.md), [UI](UI_UX_SPEC.md), [stack](TECH_STACK.md), [release evidence](docs/release-evidence.md), [historical spike results](POC_RESULTS.md).
 
 ---
 
@@ -255,10 +257,33 @@ Use explicit open, claimed (late penalty risk) and expired text. Direct taps use
   3. Store `{ requestId -> ActionAck }` outcomes, `matchId`/`turnId`/`transferId` guards, and monotonic `stateRevision`.
   4. Add Zod validation, rate/payload caps, and `RoomManager` idle/ended room TTL cleanup.
 
-### Accepted MVP Limitations
-- Server restart drops active in-memory rooms (no DB/Redis).
-- No public matchmaking, bots, bot takeover, or chat/reactions (Post-MVP).
-- Browser memory cannot prevent a user from screenshotting/remembering a legitimately revealed 3s card.
+- **Current Scope & Modules:**
+  - *Bots:* Solo and mixed human/bot rooms are implemented and preserved in the current codebase (superseding the older MVP exclusion).
+  - *Unified Domain Deadlines:* [deadlines.ts](server/src/domain/deadlines.ts) provides a single phase-gated `getEarliestDeadline` policy shared by domain settlement ([kabboEngine.ts](server/src/domain/kabboEngine.ts)) and application wake scheduling ([roomController.ts](server/src/application/roomController.ts), with [application/deadlines.ts](server/src/application/deadlines.ts) re-exporting it).
+  - *Command Ledger:* [commandLedger.ts](server/src/application/commandLedger.ts) encapsulates the bounded per-seat/per-match FIFO deduplication cache, payload-hash verification, and high-water sequence tracking outside the legality and ownership logic in [roomController.ts](server/src/application/roomController.ts).
+  - *Client Ownership & Clock Recovery:* [http.ts](client/src/net/http.ts) validates room create/join responses and maps server error codes; [sessionOwner.ts](client/src/state/sessionOwner.ts) enforces single session ownership with intent invalidation before fetch/restore, `AbortController` cancellation, and busy-through-bind timeout/cancel recovery; [clockSync.ts](client/src/state/clockSync.ts) implements `unsynced`/`syncing`/`synced`/`recovering`/`exhausted` with bounded backoff (`0.5s`, `1s`, `2s`), manual retry, single in-flight measurement, visibility-hide invalidation, and conservative inspection hiding; [useGameSession.ts](client/src/state/useGameSession.ts) owns the single session/clock lifecycle and timers/listeners; [tableView.ts](client/src/state/tableView.ts) holds pure slot/view derivation.
+  - *Strict Test Typechecking:* [tsconfig.tests.json](tsconfig.tests.json) covers all `tests/**/*.ts` and `client/src/vite-env.d.ts` separately from the Docker app build (`npm run typecheck:app` vs. `npm run typecheck:tests`).
+- **Accepted MVP Limitations & In-Memory Failure Policy:**
+  - Active rooms exist strictly in single-process memory with no persistence guarantee (server restart or crash drops active rooms, room codes, and sessions).
+  - No public matchmaking, automatic bot takeover, or chat/reactions (Post-MVP).
+  - Browser memory cannot prevent a user from screenshotting/remembering a legitimately revealed 3s card.
+- **Dropped `START_MATCH` Ack Exception:** Because advancing `matchId` retires the old-epoch `CommandLedger` entries and high-water mark, retrying an already-accepted `START_MATCH` returns `{ accepted: false, reason: 'STALE_MATCH', matchId: oldEpoch, stateRevision }` rather than `duplicate: true`. Clients treat authoritative `state` broadcasts/resyncs as the source of truth and reconcile without issuing a second start or rolling back state.
+
+### Decision & Documentation Index
+
+| Document | Role |
+| --- | --- |
+| [README.md](README.md) | Runtime, local commands, CI overview, current scope, and quick links |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Canonical gameplay, bot, delivery, security, and UI requirements |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Current module boundaries, retry/ordering contracts, and ownership design |
+| [docs/runbook.md](docs/runbook.md) | Production packaging, HTTPS/WSS proxy, metrics, and load trial procedures |
+| [docs/release-evidence.md](docs/release-evidence.md) | Local engineering and load evidence; hosted sign-off status |
+| [docs/mobile-check.md](docs/mobile-check.md) | Physical mobile usability checklist and measured tap-target dimensions |
+| [docs/verification-backlog.md](docs/verification-backlog.md) | Open verification backlog items |
+| [UI_UX_SPEC.md](UI_UX_SPEC.md) | Visual, motion, accessibility, and circular-table UI specification |
+| [TECH_STACK.md](TECH_STACK.md) | Technology choices |
+
+*Historic reports & planning artifacts (retained as point-in-time references, not canonical specs):* [PLAN.md](PLAN.md), [POC_RESULTS.md](POC_RESULTS.md), [AUDIT_REPORT.md](AUDIT_REPORT.md), [ASTRA_REAUDIT_REPORT.md](ASTRA_REAUDIT_REPORT.md), [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md), [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md), [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md), [M7_COMPLETION_REPORT.md](M7_COMPLETION_REPORT.md), [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md).
 
 ### Resolved UI/UX Decisions (Physical Validation Pending)
 1. **6-Player Mobile Circular Table:** Preserved on both desktop and mobile; an isolated **6-player responsive layout prototype** (testing narrow screens, stable slots, penalty overflow, and direct-tap accuracy) will be built and validated before full UI polish.

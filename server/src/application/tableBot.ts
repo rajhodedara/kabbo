@@ -96,7 +96,7 @@ export class TableBot {
     if (command.type === 'TRANSFER_CARD') this.known.delete(this.key(id, command.slotIndex));
     if (command.type === 'KING_SWAP') {
       const power = before.myPendingPower;
-      if (!power?.targetPlayerId || power.targetSlotIndex === undefined) return;
+      if (power?.stage !== 'KING_DECISION') return;
       const other = this.key(power.targetPlayerId, power.targetSlotIndex);
       const card = this.known.get(other);
       this.known.delete(other);
@@ -109,7 +109,10 @@ export function thinkTime(command: Command, view: ProjectedGameState, jitter: nu
   switch (command.type) {
     case 'INSPECT_INITIAL': case 'PEEK_DONE': return 380 + jitter;
     case 'BURST_ATTEMPT': return 650 + jitter;
-    case 'END_TURN': return 760 + jitter;
+    case 'END_TURN': return 1650 + jitter;
+    case 'POWER_INSPECT': return 1250 + jitter;
+    case 'KING_SWAP': case 'KING_SKIP': return 1600 + jitter;
+    case 'EXCHANGE_DRAWN': case 'DISCARD_DRAWN': case 'USE_POWER': return 1200 + jitter;
     case 'DRAW': case 'CALL_KABBO':
       return Math.max(650 + jitter, (view.preDrawLockUntilMs ?? 0) - view.serverNowMs + 80);
     default: return 820 + jitter;

@@ -6,6 +6,7 @@ import type {
   GamePhase,
   MatchResults,
   PendingTransfer,
+  PendingPowerState,
   PublicEvent,
   ReasonCode,
   Rank,
@@ -47,15 +48,13 @@ export interface InternalTransfer extends PendingTransfer {
   pausedAtMs: number;
 }
 
-export interface InternalPendingPower {
+export type InternalPendingPower = {
   playerId: string;
   card: InternalCard;
-  powerType: 'JACK' | 'QUEEN' | 'KING';
-  stage: 'SELECT_TARGET' | 'KING_DECISION';
-  targetPlayerId?: string;
-  targetSlotIndex?: number;
-  inspectedCardId?: string;
-}
+} & (
+  | Extract<PendingPowerState, { stage: 'SELECT_TARGET' }>
+  | (Extract<PendingPowerState, { stage: 'KING_DECISION' }> & { inspectedCardId: string })
+);
 
 export interface InternalGameState {
   roomCode: string;

@@ -43,6 +43,9 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
 
   const sortedPlayers = [...results.players].sort((a, b) => a.score - b.score);
   const winners = sortedPlayers.filter((p) => p.isWinner);
+  const winningScore = winners[0]?.score;
+  const scoreSummary = winningScore === undefined ? 'No score recorded.'
+    : `${winners.map(p => p.nickname).join(' and ')} ${winners.length === 1 ? 'wins' : 'tie'} with ${winningScore} ${Math.abs(winningScore) === 1 ? 'point' : 'points'}. Lowest score wins.`;
   const me = state.players.find((p) => p.id === state.viewerId);
   const optedIn = state.rematchOptIns.includes(state.viewerId);
   const livePlayers = state.players.filter((p) => !p.abandoned);
@@ -87,7 +90,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
               ? 'No winner this round.'
               : results.outcome === 'FORFEIT'
                 ? 'A forfeit win. There’s always another hand.'
-                : 'Lowest score wins.'}
+                : scoreSummary}
           </p>
           <span className="kabbo-sr-only">{winners.map((p) => p.nickname).join(', ')}</span>
         </section>
@@ -188,6 +191,13 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
             })}
           </ul>
 
+          <p className="results-panel-subtitle" role="status">
+            {!optedIn ? 'Opt in and mark Ready to play another hand.'
+              : !me?.ready ? 'You’re in. Mark Ready when you want to play.'
+              : eligible.length < 2 ? 'Waiting for one more player to opt in and mark Ready.'
+              : canStartRematch ? `You can deal again with ${eligible.length} players.`
+              : `Waiting for ${eligibleHost?.nickname ?? 'the host'} to deal again.`}
+          </p>
           <div className="kabbo-actions-row">
             {!optedIn ? (
               <button type="button" className="kabbo-btn kabbo-btn--primary" onClick={onOptInRematch}>

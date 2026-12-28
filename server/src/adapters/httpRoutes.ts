@@ -72,6 +72,10 @@ export function createHttpHandler(
   const operatorToken = options.operatorToken ? Buffer.from(options.operatorToken) : null;
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy', "base-uri 'none'; object-src 'none'; frame-ancestors 'none'");
     try {
       const origin = req.headers.origin;
       if (!isOriginAllowed(origin, req.headers.host, options.allowedOrigins)) {
@@ -82,13 +86,17 @@ export function createHttpHandler(
       const url = (req.url ?? '/').split('?')[0] ?? '/';
       const method = req.method ?? 'GET';
 
-      if (options.draining?.()) {
-        sendJson(res, 503, { error: 'SHUTTING_DOWN' });
+      if (method === 'GET' && url === '/health') {
+        sendJson(res, 200, { ok: true });
         return;
       }
 
-      if (method === 'GET' && url === '/health') {
-        sendJson(res, 200, { ok: true });
+      if (method === 'GET' && url === '/ready') {
+        if (options.draining?.()) {
+          sendJson(res, 503, { ok: false, ready: false, error: 'SHUTTING_DOWN' });
+        } else {
+          sendJson(res, 200, { ok: true, ready: true });
+        }
         return;
       }
 
@@ -103,12 +111,17 @@ export function createHttpHandler(
         return;
       }
 
+      const isDraining = options.draining?.() === true;
       const peer = req.socket.remoteAddress ?? 'unknown';
       const forwarded = req.headers['x-real-ip'];
       const ip = peer === options.trustedProxyIp && typeof forwarded === 'string' && isIP(forwarded)
         ? forwarded : peer;
 
       if (method === 'POST' && url === '/api/rooms') {
+        if (isDraining) {
+          sendJson(res, 503, { error: 'SHUTTING_DOWN' });
+          return;
+        }
         if (!bootstrapLimiter.allow(ip, now())) {
           sendJson(res, 429, { error: 'RATE_LIMITED' });
           return;
@@ -123,17 +136,29 @@ export function createHttpHandler(
           sendJson(res, 400, { error: 'INVALID_PAYLOAD' });
           return;
         }
-        const session = await roomManager.createRoom(parsed.data.nickname);
-        sendJson(res, 201, {
-          roomCode: session.roomCode,
-          playerId: session.playerId,
-          sessionToken: session.token,
-        });
+        try {
+          const session = await roomManager.createRoom(parsed.data.nickname);
+          sendJson(res, 201, {
+            roomCode: session.roomCode,
+            playerId: session.playerId,
+            sessionToken: session.token,
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message === 'SERVER_STOPPING') {
+            sendJson(res, 503, { error: 'SHUTTING_DOWN' });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 
       const joinMatch = /^\/api\/rooms\/([A-Za-z0-9]{6})\/join$/.exec(url);
       if (method === 'POST' && joinMatch) {
+        if (isDraining) {
+          sendJson(res, 503, { error: 'SHUTTING_DOWN' });
+          return;
+        }
         if (!bootstrapLimiter.allow(ip, now())) {
           sendJson(res, 429, { error: 'RATE_LIMITED' });
           return;

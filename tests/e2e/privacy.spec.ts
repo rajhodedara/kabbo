@@ -58,6 +58,10 @@ test('power inspection is visible only to actor and unmounted on expiry across a
       if ((await usePowerBtn.count()) > 0) {
         await usePowerBtn.click();
         const status = (await active.page.getByTestId('power-status').textContent()) ?? '';
+        await Promise.all(pages.map(({ page }) =>
+          expect(page.getByTestId('power-cue')).toHaveText(
+            new RegExp('^' + active.name + ' used (Jack|Queen|King)$'), { timeout: 3000 },
+          )));
         if (status.startsWith('JACK')) {
           await active.page.locator('[data-testid$="-0"]').first().click();
         } else {
@@ -73,6 +77,7 @@ test('power inspection is visible only to actor and unmounted on expiry across a
         for (const p of [actor, target, bystander]) {
           await expect(p.getByTestId('inspection-face')).toHaveCount(0, { timeout: 7000 });
         }
+        await Promise.all(pages.map(({ page }) => expect(page.getByTestId('power-cue')).toHaveCount(0)));
         powerVerified = true;
         break;
       }

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { io as ioClient, type Socket } from 'socket.io-client';
 import { startKabboServer } from '../../server/src/index.js';
 import { RoomController } from '../../server/src/application/roomController.js';
-import type { ActionAck, ProjectedGameState } from '@kabbo/shared';
+import type { ActionAck, ProjectedGameState, PublicEvent } from '@kabbo/shared';
 
 describe('M4 burst race integration', () => {
   let server: Awaited<ReturnType<typeof startKabboServer>> | null = null;
@@ -336,7 +336,7 @@ describe('M4 burst race integration', () => {
 
     for (const mode of ['p1-first', 'p2-first', 'concurrent-p1', 'concurrent-p2'] as const) {
       let nowMs = 1000;
-      let emitStateFn: (rc: string, pid: string, st: ProjectedGameState, ev: unknown[]) => void = () => {};
+      let emitStateFn: (rc: string, pid: string, st: ProjectedGameState, ev: PublicEvent[]) => void = () => {};
       let kickFn: (sid: string, r: string) => void = () => {};
       let bindFn: (rc: string, pid: string, sid: string) => void = () => {};
       let revokeFn: (pid: string, r: string) => void = () => {};

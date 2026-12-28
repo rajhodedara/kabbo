@@ -1,14 +1,40 @@
 import type { ProjectedGameState } from '@kabbo/shared';
 
+export interface ReconcileOptions {
+  /**
+   * True for a fresh authoritative `bind` snapshot from the server.
+   * Establishes the active room and viewer identity unconditionally.
+   */
+  authoritative?: boolean;
+}
+
 export function reconcileState(
   current: ProjectedGameState | null,
   incoming: ProjectedGameState,
+  options?: ReconcileOptions,
 ): ProjectedGameState {
-  if (!current) return incoming;
+  if (options?.authoritative || !current) return incoming;
+
+  // Ignore foreign incremental snapshots outside the established room and viewer scope.
+  if (
+    (current.roomCode !== undefined &&
+      incoming.roomCode !== undefined &&
+      incoming.roomCode !== current.roomCode) ||
+    (current.viewerId !== undefined &&
+      incoming.viewerId !== undefined &&
+      incoming.viewerId !== current.viewerId)
+  ) {
+    return current;
+  }
+
+  // A newer match can reset its revision.
   if (incoming.matchId > current.matchId) return incoming;
+
+  // Preserve same-revision refresh for time-dependent projections.
   if (incoming.matchId === current.matchId && incoming.stateRevision >= current.stateRevision) {
     return incoming;
   }
+
   return current;
 }
 

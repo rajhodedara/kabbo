@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test.describe('R3 client & multiplayer completion', () => {
   test('browser refresh reclaims active seat and hides private inspection on tab hide', async ({ browser }) => {
+    // This test deliberately lets the real 15s initial peek deadline expire.
+    test.slow();
     const hostCtx = await browser.newContext();
     const guestCtx = await browser.newContext();
     const host = await hostCtx.newPage();
@@ -32,11 +34,17 @@ test.describe('R3 client & multiplayer completion', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       await expect(host.getByTestId('inspection-face')).toHaveCount(0);
+      await expect(host.getByRole('button', { name: 'Peek done' })).toBeDisabled();
 
-      // Finish peek and enter PLAYING
-      await host.getByRole('button', { name: 'Peek done' }).click();
-      await guest.getByRole('button', { name: 'Peek done' }).click();
-      await expect(host.getByTestId('phase-label')).toHaveText('Phase: PLAYING');
+      // Resync can cross the peek deadline. Check connection recovery directly
+      // and let the server advance without racing a disappearing button.
+      await host.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await expect(host.getByTestId('hud')).toContainText('Connected', { timeout: 10000 });
+      await expect(host.getByTestId('phase-label')).toHaveText('Phase: PLAYING', { timeout: 20000 });
+      await expect(host.getByTestId('inspection-face')).toHaveCount(0);
 
       // Reload guest browser in the same tab -> must reclaim Bob's seat in PLAYING
       await guest.reload();
