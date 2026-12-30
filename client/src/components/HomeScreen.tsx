@@ -1,3 +1,5 @@
+import { BotSelect } from './BotSelect';
+import { RoomCast } from './RoomCast';
 import React, { useState } from 'react';
 import { invitedRoom } from '../net/invite';
 import {
@@ -12,9 +14,11 @@ import {
 import type { Card } from '@kabbo/shared';
 
 import { PlayingCard } from './PlayingCard';
-import { HowToPlayModal } from './HowToPlayModal';
+import { LazyHowToPlayModal } from './LazyHowToPlayModal';
 
 export interface HomeScreenProps {
+  soundButton: React.ReactNode;
+  onPeek: () => void;
   onCreateRoom: (nickname: string, botCount?: number) => Promise<void>;
   onJoinRoom: (roomCode: string, nickname: string) => Promise<void>;
   error: string | null;
@@ -65,6 +69,7 @@ const PREVIEW_CARDS: Array<{
 ];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
+  soundButton, onPeek,
   onCreateRoom,
   onJoinRoom,
   error,
@@ -88,6 +93,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const normalizedCode = roomCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
 
   const togglePeekCard = (id: string) => {
+    onPeek();
     setPeekedIds((prev) => {
       if (prev.includes(id)) return prev.filter((item) => item !== id);
       if (prev.length >= 2) return [prev[1]!, id];
@@ -119,6 +125,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="title-screen" data-reduced-motion={reducedMotion}>
+      <RoomCast reduced={reducedMotion} />
 
 
       <header className="title-bar">
@@ -130,6 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <CircleHelp size={16} aria-hidden="true" />
           How to play
         </button>
+        {soundButton}
         {onToggleReducedMotion && (
           <button
             type="button"
@@ -190,7 +198,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
 
         <section className="launch-bar" aria-label="Launch game">
-          <form className="launch-row launch-row--primary" onSubmit={normalizedCode.length === 6 ? handleJoin : handleCreate}>
+          <form className="launch-row launch-row--primary" onSubmit={normalizedCode ? handleJoin : handleCreate}>
             <div className="launch-nick">
               <label className="kabbo-sr-only" htmlFor="kabbo-nickname">
                 Nickname
@@ -227,18 +235,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Bot size={18} aria-hidden="true" />
                 Play vs bots
               </button>
-              <select
-                aria-label="Bot opponents"
-                value={botCount}
-                disabled={busy}
-                onChange={(e) => setBotCount(Number(e.target.value))}
-              >
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    {n} {n === 1 ? 'bot' : 'bots'}
-                  </option>
-                ))}
-              </select>
+              <BotSelect value={botCount} disabled={busy} onChange={setBotCount} />
             </div>
           </form>
 
@@ -246,19 +243,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <label className="kabbo-sr-only" htmlFor="kabbo-room-code">
               Room code
             </label>
-            <input
-              id="kabbo-room-code"
-              className="kabbo-input kabbo-input--code launch-code-input"
-              placeholder="Room code"
-              value={normalizedCode}
-              onChange={(e) =>
-                setRoomCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6))
-              }
-              maxLength={6}
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-            />
+            <div className="launch-code">
+              <input
+                id="kabbo-room-code"
+                className="kabbo-input kabbo-input--code launch-code-input"
+                placeholder="Room code"
+                value={normalizedCode}
+                onChange={(e) =>
+                  setRoomCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6))
+                }
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </div>
             <button
               type="submit"
               className="kabbo-btn launch-join-btn"
@@ -266,9 +265,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             >
               Join room <ArrowRight size={16} aria-hidden="true" />
             </button>
-            <span className="launch-meta">
+            <span className="launch-meta" role="status">
               <LockKeyhole size={13} aria-hidden="true" />
-              {normalizedCode.length !== 6 ? 'Private rooms · No account'
+              {!normalizedCode ? 'Private rooms · No account'
+                : normalizedCode.length < 6 ? 'Enter all 6 characters'
                 : trimmedNickname ? 'Ready to join' : 'Enter a nickname to join'}
             </span>
           </form>
@@ -284,13 +284,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 Cancel
               </button>
             </div>
-          )}
-          {normalizedCode && (!trimmedNickname || normalizedCode.length < 6) && (
-            <p className="launch-hint">
-              {!trimmedNickname
-                ? 'Choose a nickname to take your seat.'
-                : 'Enter all 6 characters of the room code.'}
-            </p>
           )}
           {error && (
             <div role="alert" className="kabbo-notice kabbo-notice--error launch-error">
@@ -313,7 +306,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
       </main>
 
-      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };

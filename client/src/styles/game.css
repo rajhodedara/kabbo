@@ -80,11 +80,38 @@
 }
 .kabbo-table .kabbo-card--red { color: #ba182e; }
 .kabbo-table .kabbo-card__ace { font-size: calc(var(--slot-w) * .56); }
-.kabbo-slot--inspected .kabbo-card--face {
-  animation: turn-face .23s var(--ease-out) both;
+.night-table :is(.kabbo-slot, .kabbo-pile) { -webkit-tap-highlight-color: transparent; }
+.night-table.before-deal .kabbo-slot:not(.kabbo-slot--inspected) .kabbo-card--back { opacity: 0; }
+.night-table .kabbo-pile--discard:is(.discard-flight,.exchange-flight) { box-shadow: none; z-index: 4; }
+.night-table .kabbo-tray:has(.discard-flight,.exchange-flight) { z-index: 3; }
+.peek-cover { position: absolute; inset: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The paper catches the lamp as it rolls through the light. */
+  html:not([data-reduced-motion=true]) :is(.kabbo-slot--inspected,.drawn-card__face) .kabbo-card--face::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(112deg,transparent 20%,#fff9e1a3 47%,transparent 68%);
+    animation: paper-light 185ms 116ms ease-out both;
+  }
+  html:not([data-reduced-motion=true]) .drawn-card__face .kabbo-card--face::after { animation-delay: 168ms; }
+  html:not([data-reduced-motion=true]) .kabbo-slot--inspected .peek-cover {
+    animation: lift-corner 116ms cubic-bezier(.52,.06,.89,.56);
+  }
+  html:not([data-reduced-motion=true]) .kabbo-slot--inspected .kabbo-card--face {
+    animation: turn-face 192ms 116ms cubic-bezier(.18,.66,.36,1) backwards;
+  }
+}
+@keyframes paper-light {
+  from { transform: translateX(-75%); opacity: 0; }
+  32% { opacity: .8; }
+  to { transform: translateX(75%); opacity: 0; }
+}
+@keyframes lift-corner {
+  from { visibility: visible; transform: perspective(430px) rotateY(0deg); }
+  to { visibility: visible; transform: perspective(430px) translateY(-9px) rotateY(90deg) scale(1.08); }
 }
 @keyframes turn-face {
-  from { transform: perspective(420px) rotateY(84deg) translateY(-6px); }
+  from { transform: perspective(430px) translateY(-9px) rotateY(-90deg) scale(1.08); }
+  73% { transform: perspective(430px) translateY(-2px) rotateY(5deg) scale(1.035); }
   to { transform: none; }
 }
 .kabbo-seat--active { outline: none; }
@@ -243,13 +270,12 @@
 .lobby-settings { display: flex; flex-wrap: wrap; align-items: center; }
 .lobby-settings .kabbo-btn { font-size: 13px; padding-inline: 8px; }
 .lobby-settings svg { color: var(--gold); }
-.solo-row, .lobby-bots {
+.lobby-bots {
   display: flex;
   align-items: center;
   gap: 10px;
   justify-content: space-between;
 }
-.solo-row { margin-top: 16px; }
 .solo-button.kabbo-btn {
   flex: 1;
   color: #fff4d9;
@@ -260,17 +286,6 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .solo-button.kabbo-btn:hover:enabled { background: linear-gradient(180deg, #c22e46, #8f1d32); }
-}
-.solo-row select, .lobby-bots select {
-  height: 48px;
-  min-width: 104px;
-  padding: 0 14px;
-  border-radius: 11px;
-  background: #082d24;
-  color: var(--ink);
-  font-weight: 600;
-  border: 1px solid #a38d5e;
-  cursor: pointer;
 }
 .lobby-bots { font-size: 14px; color: var(--ink-soft); }
 .bot-tag {
@@ -287,12 +302,6 @@
   .bot-seat .bot-tag { font-size: 8px; }
   .bot-seat .kabbo-seat__status { display: none; }
   .bot-seat.kabbo-seat--active .bot-tag { display: none; }
-}
-@media (max-height: 760px) {
-  .midnight .fan { width: min(26svh, 75vw); }
-  .midnight .entry-panel h1 { font-size: min(9svh, 18vw); }
-  .midnight .entry-panel h2 { margin: 6px 0 10px; }
-  .midnight .entry-details { margin-top: 12px; }
 }
 
 /* Keep the four memory positions fixed when the private draw appears. */

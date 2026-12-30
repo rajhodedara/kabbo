@@ -19,6 +19,7 @@ beforeEach(async () => {
   await mkdir(join(root, 'assets'));
   await writeFile(join(root, 'index.html'), '<title>Kabbo</title>');
   await writeFile(join(root, 'assets', 'app-test.js'), 'console.log("Kabbo")');
+  await writeFile(join(root, 'salon-3.webp'), 'room');
   await writeFile(join(root, 'assets', 'app-test.js.map'), 'source map');
   await writeFile(join(root, '.env'), 'private');
   server = await startKabboServer(0, {
@@ -149,4 +150,7 @@ it('serves the same bundle over Brotli, gzip and identity, with matching HEAD le
     expect(head.headers.get('content-encoding')).toBe(encoding);
   }
   expect((await fetch(base)).headers.get('cache-control')).toBe('no-cache');
+  const art = await fetch(base + '/salon-3.webp');
+  expect(art.headers.get('cache-control')).toBe('private, max-age=300');
+  expect(art.headers.get('content-encoding')).toBeNull();
 });

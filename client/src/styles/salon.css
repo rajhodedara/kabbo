@@ -1,0 +1,457 @@
+/* Shared room. Anchor the hands to the rail in the illustration. Only
+   the board dimensions determine placement, including in the fixture. */
+.play-room.salon {
+  display: block;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #061015;
+  max-width: 196dvh;
+  margin: auto;
+  --cream: #ffebc8;
+}
+.salon .play-room__surface { padding: 0; height: 100%; }
+.salon .room-header {
+  position: absolute; inset: env(safe-area-inset-top) 0 auto;
+  z-index: 4; min-height: 0; padding: 4px max(12px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));
+  width: 100%; max-width: none; color: var(--cream); text-shadow: 0 1px 4px #000;
+  background: linear-gradient(#03090eb0, transparent);
+}
+.salon .table-identity__mark { display: none; }
+.salon .table-identity strong { font: 500 clamp(20px, 5.6vw, 27px)/1 Georgia,serif; color: var(--cream); letter-spacing: .04em; }
+.salon .table-identity div > span { display: block; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; white-space: nowrap; font-size: 10px; color: var(--cream); }
+.salon .room-header__tools { flex-wrap: wrap; justify-content: flex-end; }
+.salon .room-header__tools button, .salon .room-header .connection-state { color: #fff0dc; }
+.salon .table-activity {
+  position: absolute; top: max(43px,6dvh); width: 100%; z-index: 3;
+  font-size: 12px; height: auto; padding: 0 4px;
+}
+.salon .table-activity span, .salon .power-cue, .salon .dock-feedback {
+  background: #100f0df2; color: var(--cream); border: 1px solid #997859;
+  padding: 4px 10px; border-radius: 4px; box-shadow: 0 2px 8px #0004;
+}
+.kabbo-table.salon-table {
+  position: relative; container: salon / size; display: block;
+  background: #09191e var(--portrait-room) center / 100% 100% no-repeat;
+  --gold: #edbe7a;
+}
+.salon-table.kabbo-table .kabbo-tray {
+  position: absolute; inset: 0; padding: 0; margin: 0; max-width: none;
+  display: block; background: none; box-shadow: none; border: none; border-radius: 0;
+  --opp-w: clamp(44px, 11.25cqw, 6.2cqh);
+  --opp-h: clamp(44px, 5.35cqh, calc(1.15 * var(--opp-w)));
+  --pile-w: min(16.3cqw, 8.35cqh);
+  --pile-h: calc(var(--pile-w) * 1.36);
+}
+.salon-table .kabbo-rim-pulse { box-shadow: inset 0 0 80px #ff914744; border: none; }
+.salon-table :is(.kabbo-tray__keyline,.felt-print) { display: none; }
+.salon-table :is(.kabbo-opponents,.kabbo-opponents__rail,.table-center) { display: contents; }
+.salon-table .kabbo-seat--opponent {
+  position: absolute; left: 50%; top: 31.5%; width: auto;
+  translate: -50% -50%; padding: 0; margin: 0; outline: 0;
+  border: none; background: none;
+}
+.salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:first-child { left: min(25%, calc(50% - 90px)); top: 33%; }
+.salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:last-child { left: max(75%, calc(50% + 90px)); top: 33%; }
+.salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent { left: 16%; top: 49.5%; }
+.salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:last-child { left: 84%; }
+.salon-table .kabbo-seat--opponent .kabbo-seat__header {
+  position: absolute; pointer-events: none; bottom: 100%; min-height: 0; margin: 0 0 .35cqh;
+  width: 118%; max-width: 28cqw; padding: 0; gap: 3px; border: none; background: none;
+  box-shadow: none; text-shadow: 0 1px 3px #000;
+}
+.salon-table .kabbo-opponents__rail--right .kabbo-seat__header { max-width: 26cqw; }
+.salon-table .kabbo-seat--opponent .kabbo-seat__name {
+  font: 500 clamp(12px, 3.6cqw, 17px)/1.1 Georgia, serif; color: #fff0d3; max-width: 100%;
+}
+.salon-table .bot-tag { font: 600 8px/1 var(--font-ui); color: #cfae8b; }
+.salon-table .kabbo-seat--active .kabbo-seat__name { color: #ffcf8d; }
+.salon-table .kabbo-seat--opponent.kabbo-seat--active .kabbo-hand__base-grid {
+  filter: drop-shadow(0 0 8px #edbe7a66);
+}
+.salon-table .kabbo-seat--opponent.kabbo-seat--active .kabbo-slot--base .kabbo-card--back {
+  border-color: #f3ca8c;
+}
+.salon-table .kabbo-seat--opponent .kabbo-seat__turn-pill { font-size: 9px; color: #211716; background: var(--gold); padding: 2px 4px; border-radius: 3px; }
+.salon-table .kabbo-seat__status { display: none; }
+.salon-table .kabbo-seat--disconnected .kabbo-seat__status,
+.salon-table .kabbo-seat--abandoned .kabbo-seat__status { display: block; }
+.salon-table .kabbo-hand__base-grid { gap: 3px; }
+.salon-table .kabbo-seat--opponent .kabbo-slot { border-radius: 4px; }
+.salon-table .kabbo-seat--opponent .kabbo-card--back {
+  background: #15202a url('/salon-back.webp') center / 100% 100% no-repeat;
+  border: 1.5px solid #dcc097; border-radius: 4px; box-shadow: 0 2px 3px #0008;
+}
+/* An extra column keeps penalty cards away from the discard and the next seat. */
+.salon-table .kabbo-seat--opponent .kabbo-hand:has(.kabbo-slot--penalty) {
+  --slot-w: clamp(28px, 7.4cqw, var(--opp-w)); --slot-h: min(var(--opp-h), calc(var(--slot-w) * 1.2));
+  flex-direction: row; gap: 2px;
+}
+.salon-table .kabbo-seat--opponent .kabbo-hand__penalty-strip {
+  width: var(--slot-w); padding: 0; scrollbar-width: thin;
+}
+.salon-table .kabbo-seat--opponent .kabbo-slot--penalty {
+  --slot-w: inherit; width: 100%; height: var(--slot-h); min-width: 100%; min-height: 28px;
+}
+.salon-table .kabbo-seat--local .kabbo-slot--penalty .kabbo-card--back {
+  background-image: url('/salon-deck.webp'); border-color: #dabe9a;
+}
+.salon-table .kabbo-center-piles {
+  position: absolute; left: 50%; top: 47%; translate: -50% -50%;
+  gap: 3.2cqw; padding: 0; margin: 0;
+}
+.salon-table .table-deck { position: relative; gap: 0; }
+.salon-table .pile-caption, .salon-table .pile-count {
+  position: absolute; top: calc(100% + 7px); left: 50%; translate: -50% 0; right: auto;
+  font-size: 10px; color: #ecd3ab; margin: 0; white-space: nowrap; font-weight: 500;
+}
+.salon-table .pile-count { border-radius: 3px; padding: 1px 4px; top: -9px; left: 89%; }
+.salon-table .kabbo-pile--draw:disabled { opacity: 1; }
+.salon-table .kabbo-pile--draw:has(.kabbo-card--back) {
+  background: #ae8a64; box-shadow: 0 var(--stack-depth) #947250, 1px calc(3px + var(--stack-depth)) 7px #000a;
+}
+.salon-table .kabbo-pile--discard:has(.kabbo-card--face) { box-shadow: none; }
+.salon-table .kabbo-pile .kabbo-card--back, .kabbo-flight-card.salon-flight {
+  background: #131b26 url('/salon-deck.webp') center / 100% 100% no-repeat;
+  border: 2px solid #dfc39a; border-radius: 5px; box-shadow: 0 1px 3px #0008;
+}
+.salon-table .kabbo-hero {
+  position: absolute; width: 100%; max-width: none; padding: 0; top: 74.4%; left: 50%;
+  translate: -50% -50%; margin: 0; z-index: 1;
+  --hero-w: min(17.4cqw,12cqh); --hero-h: calc(var(--hero-w) * 1.55);
+}
+.salon-table .kabbo-hero__row, .salon-table .kabbo-seat--local .kabbo-hand__base-grid { gap: 1cqw; }
+.salon-table .kabbo-hero__row:not(:has(.kabbo-hero__aside))::after {
+  content: ''; box-sizing: border-box; width: var(--hero-w); height: var(--hero-h); border-radius: 7px;
+  border: 1px dashed #ffebce40;
+}
+.salon-table .kabbo-hero__aside { position: relative; padding: 0; }
+.salon-table .kabbo-seat--local .kabbo-slot--base .kabbo-card--back {
+  background: #202332 url('/salon-crane.webp') var(--panel) center / 400% 100% no-repeat;
+  border: max(2px, calc(var(--slot-w) * .044)) solid #e9cda8;
+  border-radius: 7px; box-shadow: 0 1px #916b44, 0 3px 4px #0007;
+}
+.salon-table .kabbo-seat--local .kabbo-hand { flex-direction: row; }
+.salon-table .kabbo-seat--local .kabbo-hand__penalty-strip { width: var(--hero-w); padding: 0; }
+.salon-table .kabbo-seat--local .kabbo-slot--penalty { width: var(--hero-w); min-width: var(--hero-w); height: var(--hero-h); }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card--face { background: linear-gradient(130deg,#fff0d3,#ebcca4); border-color: #f7dab1; color: #1d1920; box-shadow: 0 2px 5px #0008; }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card--red { color: #ad2820; }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card--hero-king { box-shadow: inset 0 0 0 1.5px #ad282058, 0 2px 5px #0008; }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card__index { font-family: Georgia,serif; }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card__index b { font-size: calc(var(--slot-w) * .25); }
+:is(.salon-table,.title-hero,.results-hand,.kabbo-guide-modal) .kabbo-card__index i { font-size: calc(var(--slot-w) * .185); }
+:is(.salon-table,.fan-peek-card--flipped,.results-hand,.kabbo-guide-modal) .kabbo-card__court[data-rank] {
+  inset: 6% 19%; background: url('/salon-court.webp') left center / 200% 100% no-repeat;
+  clip-path: polygon(12% 0,100% 0,100% 65%,88% 70%,88% 100%,0 100%,0 35%,12% 30%);
+}
+:is(.salon-table,.fan-peek-card--flipped,.results-hand,.kabbo-guide-modal) .kabbo-card__court[data-rank="12"] { background-position-x: right; }
+:is(.salon-table,.fan-peek-card--flipped,.results-hand,.kabbo-guide-modal) .kabbo-card__court[data-rank="13"] {
+  inset: 4% 20%; background: url('/salon-king.webp') center / 100% 100% no-repeat;
+  clip-path: polygon(15% 0,100% 0,100% 64%,85% 72%,85% 100%,0 100%,0 36%,15% 28%);
+}
+:is(.salon-table,.fan-peek-card--flipped,.results-hand,.kabbo-guide-modal) .kabbo-card__court[data-rank] svg { display: none; }
+.salon-table .drawn-card__face { box-shadow: none; }
+.salon-table .table-center__copy {
+  position: absolute; left: 50%; top: 60.3%; width: 100%; translate: -50% -50%;
+}
+.salon-table .table-message { gap: 2px; max-width: 98%; }
+.salon-table .table-message > strong { font: 500 clamp(17px, 3.1cqh, 32px)/1.07 Georgia, serif; color: #ffeacd; }
+.salon-table .table-message > span.salon-clock {
+  display: grid; place-items: end center; position: relative; width: 76px; height: 21px;
+  color: #f4c585; font: 600 11px/1 var(--font-ui);
+}
+.salon-table .table-message > span.salon-clock--urgent { color: #ff9c80; }
+.salon-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.salon-table .table-message > span:not([class]) { display: none; }
+.salon-table .table-message > span.swap-hint { display: block; font-size: 11px; color: #e5caab; }
+.salon-table .table-center__events { gap: 4px; margin: 0; }
+.salon-table .table-center__events :is(.table-event,.table-countdown) { font-size: 11px; padding: 2px 6px; }
+.salon-table .table-countdown--inline { display: none; }
+.salon-table .table-center__events:empty { display: none; }
+.salon-table .table-message__turn,.salon-table .drawn-card__name,.salon-table .drawn-card__label,
+.salon-table .kabbo-seat__header--hero,.salon-table .seat-hint {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; margin: 0;
+}
+.salon-table .kabbo-slot, .salon-table .kabbo-pile { -webkit-tap-highlight-color: transparent; }
+.salon-table.before-deal .kabbo-slot:not(.kabbo-slot--inspected) .kabbo-card--back { opacity: 0; }
+.salon-table .kabbo-slot--empty,
+.salon-table .kabbo-slot--claimed-vacancy {
+  background: none; border: none; outline: none; transform: none;
+}
+.salon-table .kabbo-card--empty-mark {
+  background: rgba(143, 163, 150, 0.08);
+  border: 1.5px dashed rgba(255, 235, 200, 0.28);
+  border-radius: 4px;
+}
+.salon-table .kabbo-card--claimed {
+  background: rgba(174, 20, 77, 0.14);
+  border: 1.5px solid #e06172;
+  box-shadow: 0 0 10px rgba(224, 97, 114, 0.35);
+}
+.salon-table .kabbo-card--claimed::after { font-size: 16px; color: #ff94a2; }
+.salon-table .kabbo-slot--targetable:not(:focus-visible,:active,:hover) { outline: none; }
+.salon-table .kabbo-slot--targetable:is(:focus-visible,:active) { outline: none; }
+.salon-table .kabbo-slot--targetable:is(:focus-visible,:active) .kabbo-card {
+  box-shadow: 0 0 0 2px #ffe4a9, 0 0 12px #edbe7a70;
+}
+.salon-table:has(.seat-hint) .kabbo-slot--targetable .kabbo-card {
+  filter: brightness(1.1);
+  box-shadow: 0 0 0 1.5px var(--gold), 0 0 12px #edbe7a66;
+}
+.salon-table:has(.seat-hint--opponents) .kabbo-hero { opacity: .62; transition: opacity 150ms ease; }
+.salon-table:has(.seat-hint--hero) .kabbo-opponents { opacity: .62; transition: opacity 150ms ease; }
+.salon-table .kabbo-card__slot-pill {
+  top: 2px; left: 2px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10px;
+}
+.salon-table .kabbo-seat--opponent .kabbo-slot--inspected { display: grid; place-items: center; overflow: visible; z-index: 6; outline: none; }
+.salon-table .kabbo-seat--opponent .kabbo-slot--inspected .kabbo-card--face {
+  width: max(100%, 44px); height: max(100%, 62px); --slot-w: 44px;
+  box-shadow: 0 8px 20px #000c, 0 0 0 1.5px #ffe5a4;
+}
+.salon-table .kabbo-tray:has(.discard-flight,.exchange-flight) { z-index: 2; }
+.salon .decision-dock {
+  bottom: env(safe-area-inset-bottom); height: 11.2dvh; min-height: 54px;
+  border: none; background: none; backdrop-filter: none; padding: 2px;
+}
+.salon .decision-dock__actions { gap: min(4vw, 25px); }
+.salon .decision-dock__actions > button.kabbo-hud__btn, .salon .decision-dock .inspection-controls button {
+  color: #ffebc9; font: 540 clamp(14px,4.2vw,19px)/1 var(--font-ui);
+  min-width: 0; width: min(38vw,215px); border-radius: 10px; padding: 4px;
+  min-height: 44px; height: min(6.3dvh,58px); border: 1px solid #967254;
+  background: linear-gradient(#242326,#111216);
+  box-shadow: inset 0 0 0 2px #100b08, inset 0 0 0 3px #dbbb8440,0 2px 4px #090402b0;
+}
+.salon .decision-dock__actions > button:first-child:not(.kabbo-hud__btn--outline) {
+  background: linear-gradient(#b13820,#83200f); border-color: #d99560;
+}
+.salon .inspection-controls button { font-size: 13px; }
+.salon .decision-dock__actions button:active { translate: 0 1px; }
+.salon .decision-dock__actions button:hover:enabled { border-color: #ffe4a9; color: #fff; }
+.salon .dock-feedback { position: absolute; bottom: 100%; font-size: 12px; }
+
+/* Compact portrait and short landscape */
+@container salon (max-height: 720px) {
+  .salon-table .kabbo-seat--opponent .kabbo-seat__name { font-size: 12px; }
+  .salon-table .kabbo-hero { top: 75.5%; --hero-w: min(17.5cqw,11cqh); }
+  .salon-table .table-center__copy { top: 62%; }
+  .salon-table .table-message > span.salon-clock { height: 16px; font-size: 10px; }
+  .salon-table .table-message:has(.table-event,.table-countdown) .salon-clock { display: none; }
+  .salon-table .table-countdown--inline { display: inline-flex; }
+  .salon-table .kabbo-center-piles { top: 47.5%; }
+}
+@container salon (aspect-ratio < 1/1) {
+  /* The hit areas extend beyond the printed edges, towards the rail. */
+  .salon-table .kabbo-seat--opponent .kabbo-hand__base-grid { gap: 2px; }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base { --pad: min(2.7cqw,12px); }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base:nth-child(odd) { padding-left: var(--pad); }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base:nth-child(even) { padding-right: var(--pad); }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base:nth-child(-n+2) { padding-top: var(--pad); }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base:nth-child(n+3) { padding-bottom: var(--pad); }
+  .salon-table .kabbo-seat--opponent .kabbo-seat__header { bottom: calc(100% - 2.5cqw); }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base .kabbo-card--back { border: 1.4px solid #dabe9a; }
+  /* Preserve >=44x44 base touch boxes in portrait even when a penalty column appears. */
+  .salon-table .kabbo-seat--opponent .kabbo-hand:has(.kabbo-slot--penalty) {
+    --slot-w: var(--opp-w); --slot-h: var(--opp-h); --pad: min(4cqw, 14px);
+  }
+  .salon-table .kabbo-seat--opponent .kabbo-hand:has(.kabbo-slot--penalty) .kabbo-slot--base { --pad: min(4cqw, 14px); }
+  .salon-table .kabbo-seat--opponent .kabbo-hand__penalty-strip {
+    width: clamp(26px, 7cqw, var(--opp-w)); margin-left: calc(2px - var(--pad));
+  }
+  .salon-table .kabbo-seat--opponent .kabbo-slot--penalty { height: clamp(28px, 8.4cqw, var(--opp-h)); }
+  .salon-table .kabbo-seat--opponent:has(.kabbo-slot--penalty) .kabbo-seat__header { bottom: calc(100% - 10px); }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:first-child:has(.kabbo-slot--penalty) { left: 17%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:last-child:has(.kabbo-slot--penalty) { left: 83%; }
+  .salon-table .kabbo-opponents__rail--left:has(.kabbo-slot--penalty) .kabbo-seat--opponent:first-child { left: min(19%, calc(50% - 104px)); }
+  .salon-table .kabbo-opponents__rail--left:has(.kabbo-slot--penalty) .kabbo-seat--opponent:last-child { left: max(81%, calc(50% + 104px)); }
+  .salon-table .kabbo-opponents__rail--left:has(.kabbo-slot--penalty) .kabbo-seat__header { max-width: 24cqw; }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:nth-child(2):has(.kabbo-slot--penalty) { left: 48.5%; }
+  .salon-table .kabbo-seat--local:has(.kabbo-slot--penalty) {
+    --hero-w: min(14.6cqw, 11cqh); --hero-h: calc(var(--hero-w) * 1.5);
+  }
+}
+@container salon (max-width:355px) {
+  .salon-table .kabbo-seat--opponent .kabbo-slot--base { --pad: 12px; }
+  .salon-table .kabbo-seat--opponent .kabbo-seat__header { bottom: calc(100% - 12px); }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent { top: 29.5%; }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:is(:first-child,:last-child) { top: 31%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent { left: 15%; top: 50.5%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:last-child { left: 85%; }
+  .salon-table .kabbo-center-piles { top: 48.5%; }
+  .salon-table .table-center__copy { top: 62.5%; }
+  .salon-table .kabbo-hero { top: 76%; }
+}
+@media (min-aspect-ratio: 1/1) {
+  .kabbo-table.salon-table { background-image: var(--wide-room); }
+}
+@container salon (aspect-ratio >= 1/1) {
+  .salon-table.kabbo-table .kabbo-tray {
+    --opp-w: clamp(44px, 5.6cqh, 64px); --opp-h: clamp(44px,5.3cqh,64px);
+    --pile-w: 7.7cqh;
+  }
+  .salon-table .kabbo-seat--opponent { top: 39%; }
+  .salon-table .kabbo-seat--opponent .kabbo-seat__header { width: max-content; max-width: clamp(140px, 17cqw, 240px); }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:first-child { left: 27%; top: 41%; }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:last-child { left: 73%; top: 41%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent { left: 14%; top: 55%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:last-child { left: 86%; }
+  .salon-table .kabbo-center-piles { top: 52.6%; gap: 2cqw; }
+  .salon-table .table-center__copy { top: 65%; }
+  .salon-table .kabbo-hero { top: 80%; --hero-w: 10cqh; }
+  .salon-table .kabbo-seat--local:has(.kabbo-slot--penalty) { --hero-w: 8.8cqh; --hero-h: calc(var(--hero-w) * 1.5); }
+  .salon-table .kabbo-hero__row, .salon-table .kabbo-seat--local .kabbo-hand__base-grid { gap: .55cqw; }
+}
+@container salon (min-aspect-ratio: 1/1) and (max-height: 540px) {
+  .salon-table.kabbo-table .kabbo-tray { --opp-w: max(28px, 6.4cqh); --opp-h: max(28px, 8cqh); --pile-w: 10.5cqh; }
+  .salon-table .kabbo-opponents__rail--left .kabbo-hand:not(:has(.kabbo-slot--penalty)) .kabbo-hand__base-grid { grid-template-columns: repeat(4,var(--slot-w)); }
+  .salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:has(.kabbo-slot--penalty) { top: 34%; }
+  .salon-table .kabbo-hero {
+    top: 84%; --hero-w: max(35px,12.7cqh); height: auto; right: auto; bottom: auto;
+  }
+  .salon-table .kabbo-seat--local:has(.kabbo-slot--penalty) {
+    --hero-w: max(32px, 11.4cqh); --hero-h: calc(var(--hero-w) * 1.5);
+  }
+  .salon-table .kabbo-hero .kabbo-hand__base-grid { grid-template-columns: repeat(4,var(--slot-w)); }
+  .salon-table .kabbo-hero .kabbo-hero__row { flex-direction: row; }
+  .salon-table .kabbo-center-piles { top: 57%; }
+  .salon-table .pile-caption { display: none; }
+  .salon-table .table-center__copy { top: 83%; left: 14.5%; width: 27%; }
+  .salon-table .table-message > strong { font-size: 15px; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent { top: 59%; left: 11%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat--opponent:last-child { left: 89%; }
+  .salon-table .kabbo-opponents__rail--right .kabbo-seat__header { width: max-content; max-width: 18cqw; }
+  .salon-table .table-message:has(.table-event) .salon-clock { display:none; }
+  .salon-table .table-countdown--inline { display: inline-flex; }
+  .salon-table .table-center__events .table-event,
+  .salon-table .table-center__events .table-countdown { padding: 2px 5px; font-size: 9.5px; line-height: 1.15; }
+}
+@media (orientation: landscape) and (max-height:540px) {
+  .salon .decision-dock { right: 1%; left: auto; bottom: 2%; width: 24%; height: 30%; max-height: none; justify-content: center; }
+  .salon .decision-dock__actions { flex-direction: column; gap: 5px; }
+  .salon .decision-dock__actions > button.kabbo-hud__btn, .salon .decision-dock .inspection-controls button { width: 22vw; min-height: 36px; height: 11dvh; font-size: 13px; }
+  .salon .table-activity { top: 10%; }
+}
+
+
+@container salon (min-aspect-ratio: 1/1) and (max-height: 540px) {
+  .kabbo-table--seats-2.salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:only-child:has(.kabbo-slot--penalty) { top: 34%; }
+}
+
+/* Matching panes on the home preview and the playable hand. */
+.kabbo-slot--base:nth-child(1) { --panel: 0%; }
+.kabbo-slot--base:nth-child(2) { --panel: 33.3333%; }
+.kabbo-slot--base:nth-child(3) { --panel: 66.6667%; }
+.kabbo-slot--base:nth-child(4) { --panel: 100%; }
+
+/* Inner pair in a four-opponent room. Outer players flank the piles. */
+@container salon (aspect-ratio < 1/1) {
+  .kabbo-table--seats-5 .kabbo-opponents__rail--left .kabbo-seat--opponent:first-child { left: 33%; }
+  .kabbo-table--seats-5 .kabbo-opponents__rail--left .kabbo-seat--opponent:last-child { left: 67%; }
+}
+.kabbo-table--seats-2.salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:only-child {
+  left: 50%; top: 32%;
+}
+@container salon (aspect-ratio >= 1/1) {
+  .kabbo-table--seats-2.salon-table .kabbo-opponents__rail--left .kabbo-seat--opponent:only-child { top: 39%; }
+}
+
+/* Small independent pieces registered to the same background as the room. */
+.lobby-page, .kabbo-page { position:relative; isolation:isolate; }
+.room-cast {
+  position:absolute; inset:0; height:100svh; pointer-events:none; overflow:hidden;
+  z-index:-1; contain:strict;
+}
+.salon-table .room-cast { height:100%; z-index:0; --room:var(--portrait-room); }
+@media (min-aspect-ratio:1/1) {
+  .salon-table .room-cast { --room:var(--wide-room); }
+}
+.cast-head,.cast-breath {
+  position:absolute; background-repeat:no-repeat;
+  mask-image:radial-gradient(ellipse closest-side,black 55%,transparent);
+}
+.cast-breath {
+  background-image:var(--room); opacity:0;
+  mask-image:radial-gradient(ellipse closest-side,black 32%,transparent);
+  animation:inhale ease-in-out infinite;
+}
+@keyframes inhale {
+  0%,100% { transform:translateY(0); opacity:0; }
+  16% { opacity:1; }
+  38% { transform:translateY(-2.5%); }
+  49% { transform:translateY(-2.25%); }
+  80% { opacity:1; }
+  90% { transform:translateY(-.1%); }
+}
+@media (prefers-reduced-motion:reduce) { .room-cast { display:none; } }
+
+/* The moving bead pauses on the glass, then picks up speed. Its tail and
+   highlight move as one tiny layer. Four lengths including the tail. */
+.rain-run {
+  position:absolute; top:0; width:1px; opacity:0;
+  background:linear-gradient(transparent,#8fcaec38 36%,#d3efffba 92%,#7cb7db55);
+  animation:run-down-glass linear infinite;
+}
+.rain-run::after {
+  content:""; position:absolute; bottom:0; left:-.5px; width:2px; height:3px;
+  border-radius:60% 60% 48% 48%;
+  background:linear-gradient(#f6fbff,#386081 52%,#b5edff);
+  box-shadow:0 1px 1px #03122499;
+}
+.rain-run:nth-child(3n) { width:1.5px; background:linear-gradient(transparent 40%,#ffd4a654,#fff2d5a3); }
+.rain-run:nth-child(4n) { background:linear-gradient(transparent 63%,#add9f5ad); }
+.rain-run:nth-child(even)::after { width:1.5px; height:2px; }
+@keyframes run-down-glass {
+  0%   { transform:translateY(-100%); opacity:0; }
+  12%  { transform:translateY(-46%); opacity:.53; }
+  24%  { transform:translateY(-34%); opacity:.42; }
+  37%  { transform:translate(.45px,64%); opacity:.67; }
+  45%  { transform:translate(.55px,77%); opacity:.48; }
+  61%  { transform:translate(-.5px,213%); opacity:.66; }
+  71%  { transform:translate(-.35px,249%); opacity:.41; }
+  80%,100% { transform:translateY(300%); opacity:0; }
+}
+
+/* Light is painted once. Only opacity and position change. */
+.lamp-spill,.tower-reflection,.harbor-reflection {
+  position:absolute; opacity:0; translate:-50% -50%;
+}
+.lamp-spill {
+  left:8%; top:12%; width:39%; height:22%;
+  background:radial-gradient(ellipse closest-side,#ffcf7c80,#ff913b35 44%,transparent);
+  animation:lamp-light 13s ease-in-out -7s infinite;
+}
+.lamp-spill--right { left:99%; animation-duration:17s; animation-delay:-3s; }
+@keyframes lamp-light {
+  0%,100% { opacity:.23; }
+  23% { opacity:.38; }
+  42% { opacity:.29; }
+  74% { opacity:.45; }
+}
+.tower-reflection {
+  top:4.7%; width:7%; height:8%;
+  background:radial-gradient(ellipse 9% 50%,#ff735696,transparent),
+    radial-gradient(ellipse closest-side at 50% 30%,#ff39247a,transparent);
+  animation:beacon 6.7s ease-in-out -1s infinite;
+}
+@keyframes beacon {
+  0%,100% { opacity:.12; }
+  26% { opacity:.71; }
+  57% { opacity:.17; }
+}
+.harbor-reflection {
+  left:61%; top:8.9%; width:5%; height:7%;
+  background:radial-gradient(ellipse 5% 42% at 38% 50%,#e3f6ffb0,transparent),
+    radial-gradient(ellipse 7% 32% at 63% 51%,#ffcb8ad1,transparent),
+    radial-gradient(ellipse closest-side,#8aceff60,transparent);
+  animation:harbor-glint 10.3s ease-in-out -5s infinite;
+}
+@keyframes harbor-glint {
+  0%,100% { opacity:0; transform:translateX(0); }
+  24% { opacity:.56; }
+  43% { opacity:.22; }
+  57% { opacity:.63; }
+  82% { opacity:0; transform:translateX(70%); }
+}
+@media (min-aspect-ratio:1/1) {
+  .lamp-spill { left:12.5%; top:13%; width:20%; height:36%; }
+  .lamp-spill--right { left:94%; top:11.5%; }
+  .tower-reflection { top:8%; width:4%; height:13%; }
+  .harbor-reflection { left:58%; top:14%; width:4%; height:12%; }
+}

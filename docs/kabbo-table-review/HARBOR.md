@@ -1,10 +1,64 @@
 # Kabbo • Yokohama, 1964
 
-Use **5 bots** on the home screen for the six-seat scene. Any private match with six seats uses it too. Portraits belong to the five opposing places as seen from your chair. A print is selected by seat and base slot only. A swap changes the card underneath the paper, and the image stays put. Penalties use the crane back. Neither the illustration nor the turn light depends on private information.
+## Reconstructed room artwork
+
+[All ten layouts](six-detail/rooms/layouts.jpg) · [Mobile faces](six-detail/rooms/mobile.png) · [Desktop faces](six-detail/rooms/desktop.png)
+
+The 2–6 player rooms use 2160 × 4320 portrait paintings and 3840 × 2400 landscape paintings. The emerald felt, black frame and antique gold trim follow the rail in each painting. Each WebP is 2.6–3.0 MB. The separate portrait strip comes from the six-player mobile painting. The original room files are [archived here](six-detail/rooms/original/).
+
+The recordings, gameplay screenshots and transfer measurements below predate the detail pass.
+
+## The last table · Playable screens
+
+[Hear the revised card effects](sound-preview.mp4) in a six-player game at the original Chromium mix level. Each pass of the deal gets one soft tap. The room is silent between actions.
+
+The first interaction with sound enabled loads one 6,452-byte mono MP3 of card contacts. Muting or hiding the tab stops playback. If Web Audio or the clip is unavailable, play continues silently.
+
+[Watch the rain and harbor lights](window-preview.mp4) during a six-player deal, draw and discard. The glass uses ten short runs matched to the window panes in each painting. Lamp spill, the tower beacon and the reflected harbor lights animate independently. They share the cast’s visibility and reduced-motion handling. The silent recording is for review only.
+
+Each seat has its own breathing rhythm. The eyes stay still during play. The reactions use public actions and changes of turn. Motion stops when the tab is hidden or reduced motion is enabled.
+
+The cast reuses the room paintings. The built-in server allows five minutes of browser caching for the unversioned salon artwork. The first rotation downloads the other orientation. In a six-seat Chromium run with 4× CPU throttling, the 95th percentile of frame callback intervals was 16.7 ms, with a peak of 83.2 ms across idle play, drawing and discarding. These are browser callbacks in emulation. Physical device performance remains unverified.
+
+[Watch a 12-second mobile run](room-preview.mp4) from the interactive home preview through the lobby, opening deal, peek, draw and exchange. This is a silent recording of the production build in Chromium.
+
+[Home](room-home-390.png) · [Lobby](room-lobby.png) · [Results](room-results.png) · [Original concept](last-table-concept.png)
+
+| Players | Portrait | Landscape | Cold mobile transfer through first deal |
+| --- | --- | --- | ---: |
+| 2 | [Duel](room-2.png) | [Duel](room-2-wide.png) | 268,006 B |
+| 3 | [Three seats](room-3.png) | [Three seats](room-3-wide.png) | 269,804 B |
+| 4 | [Four seats](room-4.png) | [Four seats](room-4-wide.png) | 269,980 B |
+| 5 | [Five seats](room-5.png) | [Five seats](room-5-wide.png) | 270,374 B |
+| 6 | [Full table](room-6.png) | [Full table](room-6-wide.png) | 227,890 B |
+
+These captures show bot games. The [King draw](six-390.png) and [crowded transfer](six-burst-320.png) separately use controlled viewer fixtures. The five characters share one continuous curved rail. In narrow layouts the two outer hands flank the piles to preserve touch space. Each seat's portrait follows that player's ID into the sorted standings.
+
+Production Chromium at 390 × 844 loaded 214,699 bytes on the home screen. The table above counts each encoded static response body once, including HTML and sound, from home through the opening deal with no preview taps. It excludes protocol overhead and live messages. Six seats reuse the cached home artwork. Lobby portraits, help and results are loaded as needed. Initial JS and CSS totaled 137.11 kB gzipped. These are emulation results.
+
+### Artwork
+
+The built-in image generator adapted the [original direction](last-table-prompt.md). The mobile edit kept the rainy window, red tower, dark teal felt and five likenesses, moved the outer two people up to a single arc and removed the inward bends in the rail. Smaller groups use separate portrait and wide compositions with one to four opponents. The original wide six-seat illustration remains in use. The square portraits come from the revised painting. The crane panorama and court prints carry through the preview and live cards. Runtime art is compressed WebP under client/public/salon*.
+
+## Earlier motion studies
+
+[Six-player deal and exchange](deal.mp4) · [Two-player draw, exchange and discard](motion.mp4)
+
+These silent clips show real-time browser gameplay. Each deal uses the painted backs in the actual slots. The draw turns edge-on before handing off to the viewer's live face. Temporary moving elements contain only back artwork. Discards move the public pile, and peeks remove the face immediately on dismissal. Animations never delay an action or change a deadline.
+
+The motion update added about 1.2 kB of gzipped JS and CSS. In one Windows Chromium run at 390 × 844 with 4× CPU throttling, the 95th percentile of animation-frame intervals during active motion was 16.8 ms for the deal, peek and exchange and 33.3 ms for the draw. Longest observed intervals reached 100 ms around deal and exchange, and 200 ms on initial table entry. These are main-thread frame callbacks in emulation, not measurements of frames displayed on a phone.
+
+## Earlier previews
+
+[Watch the mobile flow through rematch](story.mp4) · [Home](opening.png) · [Lobby](invitation.png) · [Heads-up](heads-up.png) · [Results](standings.png)
+
+The harbor follows you from the opening screen through every table size and the final standings. Choose **1 bot** for a duel or **5 bots** for the full cast. Portraits belong to the opposing places as seen from your chair. A print is selected by seat and base slot only. A swap changes the card underneath the paper, and the image stays put. Penalties use the crane back. Neither the illustration nor the turn light depends on private information.
 
 [Watch a silent 10-second match excerpt](harbor-play.mp4) · [Phone](harbor-draw-390.png) · [Desktop](harbor-1280.png) · [Before](after-draw-1280.png)
 
 ## Delivery
+
+The recorded two-player production run transferred 202 kB of compressed static resources on a cold home load and 241 kB cumulatively through the opening deal. These figures include HTML, scripts, styles, fonts and artwork at 390 × 844 in Chromium on Windows. They exclude headers, API and socket traffic. The review videos and screenshots stay outside the game bundle.
 
 The [room styles](../../client/src/styles/harbor.css) select a smaller background, portrait strip and landscape strip for phones. The landscape atlas maps each of six rows onto four button faces in a line or a square. The two layouts use different crops of the same scene. [The origami mark](../../client/public/flight.svg) is a hand-authored SVG. All bitmap artwork below was created using the built-in imagegen tool and encoded as WebP using FFmpeg. Only WebP derivatives ship with the game.
 

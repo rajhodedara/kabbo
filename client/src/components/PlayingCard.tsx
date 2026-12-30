@@ -91,7 +91,7 @@ function Court({ rank }: { rank: number }) {
   );
 }
 
-export const PlayingCard: React.FC<PlayingCardProps> = ({
+const PlayingCardBase: React.FC<PlayingCardProps> = ({
   card = null,
   occupied,
   claimedVacancy = false,
@@ -99,6 +99,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 }) => {
   if (card) {
     const red = isRedSuit(card.suit);
+    const isHeroKing = card.suit === 'hearts' && card.rank === 13;
     const rank = formatRank(card.rank);
     const suit = (
       <svg viewBox="0 0 20 20" width="1em" height="1em" fill="currentColor">
@@ -109,18 +110,18 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 
     return (
       <span
-        className={`kabbo-card kabbo-card--face${red ? ' kabbo-card--red' : ''}`}
+        className={`kabbo-card kabbo-card--face${red ? ' kabbo-card--red' : ''}${isHeroKing ? ' kabbo-card--hero-king' : ''}`}
         aria-hidden="true"
       >
         <span className="kabbo-card__index kabbo-card__index--tl">
-          <b>{rank}</b>
+          <b className={card.rank === 6 || card.rank === 9 ? 'kabbo-card__rank-bar' : undefined}>{rank}</b>
           <i>{suit}</i>
         </span>
 
         {card.rank === 1 ? (
           <span className="kabbo-card__ace">{suit}</span>
         ) : pips ? (
-          <span className="kabbo-card__pips">
+          <span className="kabbo-card__pips" data-rank={card.rank}>
             {pips.map(([x, y], i) => (
               <i
                 key={i}
@@ -138,13 +139,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
             ))}
           </span>
         ) : (
-          <span className="kabbo-card__court">
+          <span className="kabbo-card__court" data-rank={card.rank}>
             <Court rank={card.rank} />
           </span>
         )}
 
         <span className="kabbo-card__index kabbo-card__index--br">
-          <b>{rank}</b>
+          <b className={card.rank === 6 || card.rank === 9 ? 'kabbo-card__rank-bar' : undefined}>{rank}</b>
           <i>{suit}</i>
         </span>
       </span>
@@ -169,3 +170,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     />
   );
 };
+
+export const PlayingCard = React.memo(
+  PlayingCardBase,
+  (prev, next) =>
+    prev.occupied === next.occupied &&
+    prev.claimedVacancy === next.claimedVacancy &&
+    prev.slotIndex === next.slotIndex &&
+    prev.card?.suit === next.card?.suit &&
+    prev.card?.rank === next.card?.rank,
+);

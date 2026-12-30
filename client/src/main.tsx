@@ -6,6 +6,7 @@ import './styles/room.css';
 import './styles/club.css';
 import './styles/game.css';
 import './styles/harbor.css';
+import './styles/salon.css';
 import { App } from './App';
 
 const rootEl = document.getElementById('root');

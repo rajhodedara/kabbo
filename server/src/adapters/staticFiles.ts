@@ -28,6 +28,7 @@ const types: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
@@ -85,11 +86,15 @@ export async function createStaticHandler(directory: string) {
         }
       }
     }
+    // CSS and the cast's decode step share the same paintings. Let the browser
+    // reuse them through a match, with a short lifetime for unversioned art.
+    const art = path === '/salon.mp3' || /^\/salon-[a-z0-9-]+\.webp$/.test(path);
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': size,
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': bundle ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Cache-Control': bundle ? 'public, max-age=31536000, immutable'
+        : art ? 'private, max-age=300' : 'no-cache',
     });
     if (method === 'HEAD') res.end();
     else if (body) res.end(body);

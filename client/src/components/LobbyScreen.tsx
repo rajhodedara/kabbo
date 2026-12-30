@@ -1,10 +1,12 @@
+import { BotSelect } from './BotSelect';
+import { RoomCast } from './RoomCast';
 import React, { useEffect, useState } from 'react';
 import { inviteUrl } from '../net/invite';
 import type { ProjectedGameState } from '@kabbo/shared';
 import { TableIdentity } from './TableIdentity';
 import { assignTableAvatars, PlayerAvatar, portraitIndex } from './PlayerAvatar';
 import { Check, Copy, Link2, Volume2, VolumeX } from 'lucide-react';
-import { HowToPlayModal } from './HowToPlayModal';
+import { LazyHowToPlayModal } from './LazyHowToPlayModal';
 
 export interface LobbyScreenProps {
   state: ProjectedGameState;
@@ -68,6 +70,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
   return (
     <div className="lobby-page">
+      <RoomCast reduced={reducedMotion} />
       <header className="room-header">
         <TableIdentity caption="Yokohama · 1964" />
         <div className="room-header__tools">
@@ -87,10 +90,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <span>{state.players.length} of 6 seats taken · At least 2 to play</span>
           </div>
           <div className="lobby-table" aria-label="Seated players">
-            <div className="lobby-table__head">
-              <span>Private table · {state.roomCode}</span>
-              <p>Stay sharp. Look innocent.</p>
-            </div>
             <ul className="lobby-seats">
               {Array.from({ length: 6 }, (_, i) => {
                 const p = state.players[i];
@@ -147,7 +146,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           <h2>
             Invite friends
           </h2>
-          <p>Share the link or send the room code to friends.</p>
+          <p>Share the link or room code.</p>
           <div className="invite-code">
             <span>Room code</span>
             <strong data-testid="room-code">{state.roomCode}</strong>
@@ -173,10 +172,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           {me?.isHost && openSeats > 0 && (
             <label className="lobby-bots">
               Bot opponents
-              <select value={botCount} onChange={e => setRequestedBots(Number(e.target.value))}>
-                {Array.from({ length: openSeats + 1 }, (_, n) =>
-                  <option key={n} value={n}>{n === 0 ? 'None' : n}</option>)}
-              </select>
+              <BotSelect value={botCount} openSeats={openSeats} onChange={setRequestedBots} />
             </label>
           )}
           {feedback && <p role="alert">{feedback}</p>}
@@ -191,7 +187,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 }}
               />
             </div>
-            <p>{disabledReason ?? 'The table is ready.'}</p>
+            <p>{disabledReason ?? (state.players.length === 1 && !me?.ready
+              ? 'Playing against bots? You can start without marking Ready.'
+              : 'The table is ready.')}</p>
           </div>
           <div className="lobby-buttons">
             {me && (
@@ -216,7 +214,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </div>
           <div className="lobby-settings">
             <button type="button" className="kabbo-btn kabbo-btn--ghost"
-              aria-pressed={!muted} onClick={onToggleSound}>
+              data-audio-toggle aria-pressed={!muted} onClick={onToggleSound}>
               {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
               {muted ? 'Sound off' : 'Sound on'}
             </button>
@@ -233,7 +231,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </div>
         </aside>
       </main>
-      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };

@@ -1,8 +1,8 @@
+import { RoomCast, roomArt } from './RoomCast';
 import React from 'react';
 import type { Card, ActiveInspection, TableMove } from '@kabbo/shared';
 import { PlayerHand, TableSlot } from './PlayerHand';
 import { PlayingCard } from './PlayingCard';
-import { portraitIndex } from './PlayerAvatar';
 
 export interface TableSeat {
   isBot?: boolean;
@@ -14,6 +14,7 @@ export interface TableSeat {
 }
 
 export interface GameTableProps {
+  animateCast?: boolean;
   highlightedMove?: TableMove | null;
   seats: TableSeat[];
   centerContent?: React.ReactNode;
@@ -58,6 +59,7 @@ function seatStatus(seat: TableSeat, isActive: boolean): string {
 }
 
 export const GameTable: React.FC<GameTableProps> = ({
+  animateCast = false,
   highlightedMove = null,
   seats,
   centerContent,
@@ -88,11 +90,20 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   return (
     <div
-      className={`kabbo-table night-table kabbo-table--seats-${seats.length}`}
+      className={`kabbo-table salon-table kabbo-table--seats-${seats.length}`}
+      style={roomArt(seats.length)}
       data-testid="game-table"
       role="region"
       aria-label="Kabbo game table"
     >
+      {animateCast && <RoomCast
+        reduced={false}
+        seats={seats.length}
+        active={opponents.findIndex(s => s.playerId === activePlayerId)}
+        actor={opponents.findIndex(s => s.playerId === highlightedMove?.actor)}
+        other={highlightedMove?.kind === 'kingSwap' ? opponents.findIndex(s => s.playerId === highlightedMove.other) : -1}
+        move={highlightedMove}
+      />}
       <div className="kabbo-hero">
       <section
         className={[
@@ -181,8 +192,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   railIndex === 0 ? 'left' : 'right'
                 }`}
               >
-                {railSeats.map((seat, index) => {
-                  const position = portraitIndex(opponents.length, railIndex * half + index);
+                {railSeats.map((seat) => {
                   const isActive = seat.playerId === activePlayerId;
                   const statusText = seat.isBot ? 'Bot' : seat.abandoned
                     ? 'Forfeited'
@@ -193,7 +203,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                   return (
                     <section
                       key={seat.playerId}
-                      style={{ '--print': position } as React.CSSProperties}
                       data-testid={`seat-${seat.playerId}`}
                       className={[
                         'kabbo-seat',
@@ -207,8 +216,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                         .join(' ')}
                       aria-label={`${seat.nickname} (${statusText}${isActive ? ', active turn' : ''})`}
                     >
-                      <span className="harbor-portrait" aria-hidden="true"
-                          style={{ backgroundPositionX: position * 25 + '%' }} />
                       <header className="kabbo-seat__header">
                         <span className="kabbo-seat__name" title={seat.nickname}>
                           {seat.nickname}
@@ -274,6 +281,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 disabled={!canDraw}
                 onClick={onDraw}
                 className="kabbo-pile kabbo-pile--draw"
+                style={{ '--stack-depth': Math.ceil(drawCount / 6) + 'px' } as React.CSSProperties}
                 data-testid="table-draw-pile"
               >
                 <PlayingCard occupied={drawCount > 0} />

@@ -47,6 +47,24 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
     slotIndex: number;
   } | null>(null);
   const scrolledRef = useRef(false);
+  const handRef = useRef<HTMLDivElement>(null);
+  const openSlots = useRef<number[]>([]);
+  React.useLayoutEffect(() => {
+    const previous = openSlots.current;
+    openSlots.current = inspections.map(i => i.slotIndex);
+    if (!previous.length || document.hidden || document.documentElement.dataset.reducedMotion === 'true'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const i of previous) {
+      if (openSlots.current.includes(i)) continue;
+      // Revoked faces leave the DOM immediately. Only the back folds down.
+      const card = handRef.current?.querySelector<HTMLElement>(`[data-slot="${i}"] .kabbo-card--back`);
+      card?.animate?.([
+        { transform: 'perspective(430px) translateY(-9px) rotateY(86deg) scale(1.08)' },
+        { transform: 'perspective(430px) translateY(1px) rotateY(-3deg)', offset: .79 },
+        { transform: 'none' },
+      ], { duration: 185, easing: 'cubic-bezier(.21,.68,.36,1)', id: 'peek-close' });
+    }
+  }, [inspections]);
 
   const baseSlots: TableSlot[] = [0, 1, 2, 3].map((idx) => {
     const found = slots.find((s) => s.slotIndex === idx);
@@ -151,7 +169,9 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
       >
         {changed && <span aria-hidden="true" className="changed-slot">↔ {slot.slotIndex + 1}</span>}
         {inspection && <span className="kabbo-sr-only" data-testid="inspection-face">{formatCardLabel(inspection.card)}</span>}
+        {inspection && <span aria-hidden="true" className="kabbo-card kabbo-card--back peek-cover" />}
         <PlayingCard
+          key={inspection ? 'face' : 'back'}
           card={inspection?.card ?? null}
           occupied={slot.occupied}
           claimedVacancy={claimed}
@@ -164,6 +184,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
   return (
     <div
       className={`kabbo-hand kabbo-hand--${layout}`}
+      ref={handRef}
       data-testid={`hand-${playerId}`}
     >
       <div className="kabbo-hand__base-grid">

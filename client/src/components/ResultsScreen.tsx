@@ -1,3 +1,4 @@
+import { RoomCast, roomArt } from './RoomCast';
 import React, { useEffect, useState } from 'react';
 import type { MatchResults, ProjectedGameState } from '@kabbo/shared';
 import { formatCardLabel } from '../state/view';
@@ -6,6 +7,7 @@ import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
 import { TableIdentity } from './TableIdentity';
 
 export interface ResultsScreenProps {
+  soundButton: React.ReactNode;
   results: MatchResults;
   state: ProjectedGameState;
   onOptInRematch: () => void;
@@ -18,6 +20,7 @@ export interface ResultsScreenProps {
 }
 
 export const ResultsScreen: React.FC<ResultsScreenProps> = ({
+  soundButton,
   results,
   state,
   onOptInRematch,
@@ -60,10 +63,12 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
     eligibleHost?.id === state.viewerId || (!eligibleHost && me?.isHost);
 
   return (
-    <div className="kabbo-page" data-testid="results">
+    <div className="kabbo-page" style={roomArt(state.players.length)} data-testid="results">
+      <RoomCast reduced={reducedMotion} seats={state.players.length} />
       <div className="results-panel">
         <header className="kabbo-header-bar">
           <TableIdentity caption={'Private table · ' + state.roomCode} />
+          {soundButton}
           {!revealDone && (
             <button type="button" className="kabbo-btn" onClick={() => setRevealDone(true)}>
               Skip reveal

@@ -2,7 +2,7 @@ import React from 'react';
 
 // Seat order is stable across the lobby, the table and the sorted results.
 export function portraitIndex(opponents: number, index: number) {
-  return [[2], [1, 4], [0, 2, 3], [0, 1, 3, 4]][opponents - 1]?.[index] ?? index;
+  return [[2], [1, 3], [1, 2, 3], [1, 3, 0, 4], [1, 2, 3, 0, 4]][opponents - 1]?.[index] ?? index;
 }
 
 export function assignTableAvatars(players: readonly { id: string }[], viewerId: string, pendingBots = 0) {

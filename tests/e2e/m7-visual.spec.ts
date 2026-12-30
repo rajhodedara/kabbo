@@ -6,6 +6,34 @@ const EXTRA_VIEWPORTS = [
 ] as const;
 
 test.describe('M7 visual, responsive, keyboard, and motion checks', () => {
+  test('each table loads its own cast and keeps every hand reachable on rotation', async ({ page }) => {
+    await page.goto('/?fixture=1');
+    const table = page.getByTestId('game-table');
+    for (const [width, height] of [[320, 568], [568, 320]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const seats of [2, 3, 4, 5, 6]) {
+        await page.getByLabel('Seat count').selectOption(String(seats));
+        await expect(table.locator('.kabbo-seat--opponent')).toHaveCount(seats - 1);
+        const { image, pixels } = await table.evaluate(async el => {
+          const art = new Image();
+          art.src = getComputedStyle(el).backgroundImage.split('"')[1]!;
+          await art.decode();
+          return { image: new URL(art.src).pathname, pixels: [art.naturalWidth, art.naturalHeight] };
+        });
+        const wide = width > height;
+        expect(pixels).toEqual(wide ? [3840, 2400] : [2160, 4320]);
+        expect(image).toBe(wide && seats === 6 ? '/salon-wide.webp'
+          : `/salon${wide ? '-wide' : ''}-${seats}.webp`);
+        const blocked = await table.locator('.kabbo-slot--base').evaluateAll(slots =>
+          slots.filter(slot => {
+            const r = slot.getBoundingClientRect();
+            return !slot.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }).map(slot => slot.getAttribute('data-testid')));
+        expect(blocked, `${seats} seats at ${width}×${height}`).toEqual([]);
+      }
+    }
+  });
+
   for (const vp of EXTRA_VIEWPORTS) {
     test(`2-6 seats render cleanly without horizontal overflow at ${vp.name}`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
