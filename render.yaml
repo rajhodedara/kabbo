@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: kabbo
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    healthCheckPath: /ready
+    dockerfilePath: ./Dockerfile
+    domains:
+      - kabbo.online
+    envVars:
+      - key: KABBO_ALLOWED_ORIGINS
+        value: https://kabbo.online

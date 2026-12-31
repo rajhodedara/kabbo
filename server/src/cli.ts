@@ -5,11 +5,15 @@ import { fileURLToPath } from 'node:url';
 try {
   const port = Number(process.env.PORT ?? 3001);
   const release = process.env.NODE_ENV === 'production';
-  const origin = process.env.KABBO_ALLOWED_ORIGINS;
+  // Render assigns the public hostname when it provisions the service.
+  const origins = [process.env.KABBO_ALLOWED_ORIGINS, process.env.RENDER_EXTERNAL_URL]
+    .flatMap(value => value?.split(',') ?? [])
+    .map(value => value.trim())
+    .filter(Boolean);
   const operatorToken = process.env.KABBO_OPERATOR_TOKEN;
   const trustedProxyIp = process.env.KABBO_TRUSTED_PROXY_IP;
   const loadMode = process.argv.includes('--isolated-load');
-  if (release && !origin) throw new Error('Production requires explicit allowed origins');
+  if (release && !origins.length) throw new Error('Production requires explicit allowed origins');
   if (operatorToken && operatorToken.length < 32) throw new Error('Operator token is too short');
   const rawDrainGrace = process.env.DRAIN_GRACE_MS;
   const drainGraceMs =
@@ -18,6 +22,7 @@ try {
     throw new Error('DRAIN_GRACE_MS must be a non-negative finite number');
   }
   const srv = await startKabboServer(port, {
+    ...(origins.length ? { allowedOrigins: origins } : {}),
     host: process.env.KABBO_BIND ?? '127.0.0.1',
     drainGraceMs,
     ...(release ? { staticDirectory: fileURLToPath(new URL('../../client/dist/', import.meta.url)) } : {}),
