@@ -406,6 +406,9 @@ export function deriveTableView(
   const tableInstruction = (() => {
     if (!isConnected) return { lead: 'Reconnecting…', support: 'Keep this tab open to reclaim your seat.' };
     if (!clockCertain) return { lead: 'Waiting for sync', support: 'Private cards stay hidden until the clock is ready.' };
+    if (transferPending && !isTransferGiver) {
+      return { lead: 'Transfer pending', support: 'Waiting for the card transfer.' };
+    }
     if (isTransferGiver) {
       return {
         lead: `Give one card to ${transferReceiver?.nickname ?? 'the claimant'}.`,
@@ -430,8 +433,8 @@ export function deriveTableView(
     if (state.myPendingPower) {
       if (state.myPendingPower.stage === 'KING_DECISION') {
         return {
-          lead: 'Swap it with one of yours, or skip.',
-          support: 'Tap a highlighted card in your hand.',
+          lead: 'King swap',
+          support: 'Tap one of your cards to swap, or skip',
         };
       }
       return {
@@ -444,8 +447,8 @@ export function deriveTableView(
     }
     if (visiblePendingDraw) {
       return {
-        lead: 'Swap a card or discard.',
-        support: 'Tap one of your cards to exchange it, or discard the drawn card.',
+        lead: 'Your move',
+        support: 'Tap a card to swap',
       };
     }
     if (canDraw) {

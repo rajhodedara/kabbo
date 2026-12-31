@@ -14,7 +14,7 @@ import {
 import type { Card } from '@kabbo/shared';
 
 import { PlayingCard } from './PlayingCard';
-import { LazyHowToPlayModal } from './LazyHowToPlayModal';
+import { HowToPlayModal } from './HowToPlayModal';
 
 export interface HomeScreenProps {
   soundButton: React.ReactNode;
@@ -306,7 +306,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
       </main>
 
-      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };

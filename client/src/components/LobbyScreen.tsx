@@ -6,7 +6,7 @@ import type { ProjectedGameState } from '@kabbo/shared';
 import { TableIdentity } from './TableIdentity';
 import { assignTableAvatars, PlayerAvatar, portraitIndex } from './PlayerAvatar';
 import { Check, Copy, Link2, Volume2, VolumeX } from 'lucide-react';
-import { LazyHowToPlayModal } from './LazyHowToPlayModal';
+import { HowToPlayModal } from './HowToPlayModal';
 
 export interface LobbyScreenProps {
   state: ProjectedGameState;
@@ -231,7 +231,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </div>
         </aside>
       </main>
-      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };

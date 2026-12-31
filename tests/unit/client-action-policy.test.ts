@@ -96,6 +96,21 @@ function makeClock(overrides: Partial<TableViewClock> = {}): TableViewClock {
 }
 
 describe('M4 unified action policy', () => {
+  it('prioritizes connection and clock recovery over active table prompts', () => {
+    const king = makeState({
+      myPendingPower: { powerType: 'KING', stage: 'KING_DECISION', targetPlayerId: 'p2', targetSlotIndex: 0 },
+    });
+    const draw = makeState({ myPendingDraw: { suit: 'spades', rank: 12 } });
+    const transfer = makeState({
+      pendingTransfer: { transferId: 't1', giverId: 'p2', receiverId: 'p1', targetSlotIndex: 0, deadlineMs: 25_000 },
+    });
+    for (const [state, lead] of [[king, 'King swap'], [draw, 'Your move'], [transfer, 'Transfer pending']] as const) {
+      expect(deriveTableView(state, makeClock({ isConnected: false }), null).tableInstruction.lead).toBe('Reconnecting…');
+      expect(deriveTableView(state, makeClock({ clockCertain: false }), null).tableInstruction.lead).toBe('Waiting for sync');
+      expect(deriveTableView(state, makeClock(), null).tableInstruction.lead).toBe(lead);
+    }
+  });
+
   it('blocks clock-sensitive actions across uncertain, hidden, recovering, and exhausted states while restoring them after recovery', () => {
     const peekState = makeState({ phase: 'INITIAL_PEEK', peekDeadlineMs: 25_000 });
     const drawState = makeState({ myPendingDraw: { suit: 'spades', rank: 12 } });

@@ -1,5 +1,5 @@
 import type { TableMove } from '@kabbo/shared';
-import React, { Suspense, useState } from 'react';
+import React, { useState } from 'react';
 import { Volume2, VolumeX, Timer, Spade, CircleHelp, LogOut } from 'lucide-react';
 import { formatCardLabel } from './state/view';
 import { useGameSession } from './state/useGameSession';
@@ -12,16 +12,14 @@ import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
 import { TableActivity } from './components/TableActivity';
-import { LazyHowToPlayModal } from './components/LazyHowToPlayModal';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { PlayingCard } from './components/PlayingCard';
 import { useReducedMotion } from './state/preferences';
 import { TableIdentity } from './components/TableIdentity';
 import { useTableEffects } from './motion/waapi';
 import { useTableAudio } from './motion/audio';
 
-const ResultsScreen = React.lazy(() =>
-  import('./components/ResultsScreen').then((m) => ({ default: m.ResultsScreen })),
-);
+import { ResultsScreen } from './components/ResultsScreen';
 
 export const App: React.FC = () => {
   const [reducedMotion, setReducedMotion] = useReducedMotion();
@@ -134,20 +132,19 @@ export const App: React.FC = () => {
 
   if (state.phase === 'ENDED' && state.results) {
     return (
-      <Suspense fallback={<main role="status" style={{ textAlign: 'center', paddingTop: '42dvh' }}>Loading results…</main>}>
-        <ResultsScreen
-          soundButton={soundButton}
-          results={state.results}
-          state={state}
-          onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
-          onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
-          onStartRematch={() => sendAction({ type: 'START_MATCH' })}
-          onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
-          onLeaveRoom={() => void leaveRoom()}
-          feedback={feedback}
-          reducedMotion={reducedMotion}
-        />
-      </Suspense>
+      <ResultsScreen
+        soundButton={soundButton}
+        results={state.results}
+        state={state}
+        onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
+        onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
+        onStartRematch={() => sendAction({ type: 'START_MATCH' })}
+        onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
+        onLeaveRoom={() => void leaveRoom()}
+        feedback={feedback}
+        reducedMotion={reducedMotion}
+      />
+
     );
   }
 
@@ -164,14 +161,9 @@ export const App: React.FC = () => {
 
   const view = deriveTableView(state, tableClock, feedback);
   const clockSeconds = view.deadline ? null : view.turnSecondsLeft;
+  const urgent = clockSeconds != null && clockSeconds <= 5;
   const choosingDraw = view.visiblePendingDraw && !view.transferPending;
-  const waitingForTransfer = state.pendingTransfer && !view.isTransferGiver;
-  const kingDecision = !view.transferPending && state.myPendingPower?.stage === 'KING_DECISION';
-  const instruction = choosingDraw
-    ? { lead: 'Your move', support: 'Tap a card to swap' }
-    : kingDecision
-      ? { lead: 'King swap', support: 'Tap one of your cards to swap, or skip' }
-      : view.tableInstruction;
+  const instruction = view.tableInstruction;
   const showSalonSupport = Boolean(choosingDraw || view.isTransferGiver || state.myPendingPower);
   const liveMove = clockCertain && estimatedServerUpperMs !== null &&
     estimatedServerUpperMs - (state.moveCue ? state.serverNowMs : cardChange?.at ?? 0) < 1800
@@ -255,7 +247,7 @@ export const App: React.FC = () => {
               </span>
               {clockSeconds != null && (
                 <span
-                  className={`salon-clock${clockSeconds <= 5 ? ' salon-clock--urgent' : ''}`}
+                  className={`salon-clock${urgent ? ' salon-clock--urgent' : ''}`}
                   aria-hidden="true"
                 >
                   <svg viewBox="0 0 80 22" fill="none" stroke="currentColor">
@@ -267,7 +259,7 @@ export const App: React.FC = () => {
                 </span>
               )}
               <strong aria-live="polite">
-                {waitingForTransfer ? 'Transfer pending' : instruction.lead}
+                {instruction.lead}
               </strong>
               <span className={showSalonSupport ? 'swap-hint' : undefined}>
                 {instruction.support}
@@ -275,7 +267,7 @@ export const App: React.FC = () => {
               <div className="table-center__events">
                 {clockSeconds != null && (state.kabboCallerId || state.opportunity) && (
                   <span
-                    className={`table-countdown table-countdown--inline${clockSeconds <= 5 ? ' table-countdown--urgent' : ''}`}
+                    className={`table-countdown table-countdown--inline${urgent ? ' table-countdown--urgent' : ''}`}
                     aria-hidden="true"
                   >
                     <Timer size={13} aria-hidden="true" />
@@ -457,7 +449,7 @@ export const App: React.FC = () => {
         </footer>
       )}
 
-      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };
