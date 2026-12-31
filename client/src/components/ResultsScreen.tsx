@@ -108,6 +108,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
               data-testid={'result-' + p.playerId}
               className={
                 'results-row' +
+                (p.playerId === state.viewerId ? ' results-row--you' : '') +
                 (p.isWinner ? ' results-row--winner' : '') +
                 (revealDone ? '' : ' kabbo-reveal-item results-row--counting')
               }
@@ -117,7 +118,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
               <div className="results-hand-col">
                 <div className="kabbo-roster__identity">
                   <PlayerAvatar position={avatarMap.get(p.playerId)} />
-                  <strong className="kabbo-roster__name">{p.nickname}</strong>
+                  <strong className="kabbo-roster__name">{p.nickname}{p.playerId === state.viewerId && ' (you)'}</strong>
                   {p.isWinner && <span className="kabbo-badge kabbo-badge--sage">Winner</span>}
                   {p.isCaller && <span className="kabbo-badge kabbo-badge--gold">Kabbo caller</span>}
                 </div>

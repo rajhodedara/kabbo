@@ -316,3 +316,19 @@
   .lobby-page .invite-code > strong { font-size: 24px; }
   .lobby-page .lobby-settings .kabbo-btn { font-size: 12px; padding-inline: 3px; }
 }
+
+/* Keep the final hands in reading order, with room for a full six-seat round. */
+.kabbo-page .results-row--you { box-shadow: inset 3px 0 #edbd74; background-color: #c19b5414; }
+.kabbo-page .results-hero .winner-image .kabbo-avatar { width: 42px; }
+.kabbo-page .results-hero { padding-bottom: 6px; }
+.kabbo-page .results-row { padding: 7px 6px; gap: 6px; }
+.kabbo-page .results-row .kabbo-avatar { width: 24px; height: 24px; }
+.kabbo-page .results-hand { margin-top: 4px; gap: 3px; }
+.kabbo-page .result-mini-card { --slot-w: 28px; --slot-h: 39px; width: var(--slot-w); height: var(--slot-h); }
+@media (min-width: 600px) {
+  .kabbo-page .results-panel { width: min(900px,100%); }
+  .kabbo-page .results-standings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 12px; }
+  .kabbo-page .results-row .kabbo-roster__identity { flex-wrap: wrap; gap: 4px; }
+  .kabbo-page .results-row .kabbo-badge { font-size: 10px; padding: 2px 4px; }
+  .kabbo-page .results-row .score-total { min-width: 38px; font-size: 23px; }
+}

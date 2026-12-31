@@ -45,7 +45,7 @@ export function TableActivity({ state, move }: { state: ProjectedGameState; move
           <Zap aria-hidden="true" size={17} fill="currentColor" />
           {actor.nickname} used {powerNames[cue.power]}
         </strong>
-      ) : move && <span>{moveLabel(move, state)}</span>}
+      ) : move && <span className={move.kind === 'burst' ? 'burst-flash' : undefined}>{moveLabel(move, state)}</span>}
     </div>
   );
 }

@@ -57,7 +57,7 @@ export const App: React.FC = () => {
     setCardChange(null);
   }, [bindingGeneration, state?.matchId, state?.roomCode, isConnected, isTabHidden]);
   React.useEffect(() => {
-    if (state?.moveCue && 'slot' in state.moveCue) setCardChange({ move: state.moveCue, at: state.serverNowMs });
+    if (state?.moveCue && ('slot' in state.moveCue || state.moveCue.kind === 'burst')) setCardChange({ move: state.moveCue, at: state.serverNowMs });
     else if (state?.moveCue || state?.powerCue) setCardChange(null);
   }, [state]);
   React.useEffect(() => {
@@ -169,6 +169,9 @@ export const App: React.FC = () => {
     estimatedServerUpperMs - (state.moveCue ? state.serverNowMs : cardChange?.at ?? 0) < 1800
     ? state.moveCue ?? cardChange?.move ?? null : null;
 
+  const showBurst = state.opportunity && state.opportunity.status !== 'EXPIRED';
+  const deciding = view.canCallKabbo && view.deadline?.label === 'Decide';
+
   const handleSlotSelect = (playerId: string, slotIndex: number) => {
     const resolved = resolveSlotAction(state, playerId, slotIndex, tableClock);
     if (resolved) {
@@ -265,7 +268,7 @@ export const App: React.FC = () => {
                 {instruction.support}
               </span>
               <div className="table-center__events">
-                {clockSeconds != null && (state.kabboCallerId || state.opportunity) && (
+                {clockSeconds != null && (state.kabboCallerId || showBurst) && (
                   <span
                     className={`table-countdown table-countdown--inline${urgent ? ' table-countdown--urgent' : ''}`}
                     aria-hidden="true"
@@ -276,7 +279,7 @@ export const App: React.FC = () => {
                 )}
                 {view.deadline && (
                   <span
-                    className={`table-countdown${view.deadline.seconds <= 5 ? ' table-countdown--urgent' : ''}`}
+                    className={`table-countdown${deciding ? ' kabbo-sr-only' : ''}${view.deadline.seconds <= 5 ? ' table-countdown--urgent' : ''}`}
                     data-testid="hud-timer"
                   >
                     <span className="kabbo-sr-only">{view.deadline.label}: </span>
@@ -289,7 +292,7 @@ export const App: React.FC = () => {
                     KABBO! · Final round
                   </span>
                 )}
-                {state.opportunity && (
+                {showBurst && state.opportunity && (
                   <span
                     className={
                       state.opportunity.status === 'CLAIMED_OPEN'
@@ -303,7 +306,7 @@ export const App: React.FC = () => {
                     {state.opportunity.status === 'UNCLAIMED'
                       ? 'Burst: Open'
                       : state.opportunity.status === 'CLAIMED_OPEN'
-                        ? 'Burst: Claimed (late penalty risk)'
+                        ? 'Claimed · Penalty risk'
                         : 'Burst: Expired'}
                   </span>
                 )}
@@ -422,11 +425,12 @@ export const App: React.FC = () => {
             {view.canCallKabbo && (
               <button
                 type="button"
-                className={`kabbo-hud__btn ${view.canDraw ? 'kabbo-hud__btn--outline' : 'kabbo-hud__btn--gold'}`}
+                className={`kabbo-hud__btn call-kabbo ${view.canDraw ? 'kabbo-hud__btn--outline' : 'kabbo-hud__btn--gold'}`}
                 onClick={() => sendAction({ type: 'CALL_KABBO' })}
               >
                 <Spade size={16} fill="currentColor" aria-hidden="true" />
                 Call Kabbo
+                {deciding && <span className="call-time" aria-hidden="true">{view.deadline?.seconds}s</span>}
               </button>
             )}
 

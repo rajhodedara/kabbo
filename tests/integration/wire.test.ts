@@ -77,7 +77,9 @@ export function assertAllowlistedStateShape(st: ProjectedGameState, viewerId: st
   }
   if (st.moveCue) {
     const move = st.moveCue;
-    expect(st.players.some(p => p.id === move.actor && (move.kind === 'kingSwap' || move.kind === 'exchange' || p.isBot))).toBe(true);
+    const publicMoves = ['kingSwap', 'exchange', 'call', 'burst'];
+    expect(st.players.some(p => p.id === move.actor && (publicMoves.includes(move.kind) || p.isBot))).toBe(true);
+    if (move.kind === 'call') expect(move.actor).toBe(st.kabboCallerId);
     const keys = ['actor', 'kind'];
     if (move.kind === 'kingSwap') keys.push('other', 'otherSlot', 'slot');
     if (move.kind === 'exchange') keys.push('slot');

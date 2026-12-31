@@ -164,7 +164,8 @@
 .salon-table .table-message > span.swap-hint { display: block; font-size: 11px; color: #e5caab; }
 .salon-table .table-center__events { gap: 4px; margin: 0; }
 .salon-table .table-center__events :is(.table-event,.table-countdown) { font-size: 11px; padding: 2px 6px; }
-.salon-table .table-countdown--inline { display: none; }
+.salon-table .table-message:has(.table-event) .salon-clock { display: none; }
+.salon-table .table-countdown--inline { display: inline-flex; }
 .salon-table .table-center__events:empty { display: none; }
 .salon-table .table-message__turn,.salon-table .drawn-card__name,.salon-table .drawn-card__label,
 .salon-table .kabbo-seat__header--hero,.salon-table .seat-hint {
@@ -455,3 +456,69 @@
   .tower-reflection { top:8%; width:4%; height:13%; }
   .harbor-reflection { left:58%; top:14%; width:4%; height:12%; }
 }
+
+/* Mirror the painted cast at the hand it owns. Keep slot hit boxes stationary. */
+.salon-table .kabbo-seat--opponent .kabbo-avatar {
+  display: block; width: clamp(18px, 3cqh, 30px); height: auto; aspect-ratio: 1;
+  flex: none; border-radius: 50%; border: 1px solid #bc966a;
+  background: #15202a url('/salon-cast.webp') center top / 500% auto no-repeat;
+}
+.salon-table .kabbo-seat--opponent .kabbo-seat__header {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.salon-table .kabbo-seat--opponent .kabbo-seat__name {
+  min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+}
+.salon-table .kabbo-seat--opponent.kabbo-seat--active .kabbo-avatar {
+  box-shadow: 0 0 0 1px #ffda83, 0 0 12px #ffbd55;
+}
+.salon-table .kabbo-seat--active .kabbo-hand__base-grid {
+  background: radial-gradient(ellipse, #f7b34742, transparent 75%);
+}
+.seat-light {
+  position: absolute; width: 20%; height: 23%; translate: -50% -50%;
+  background: radial-gradient(ellipse, #ffc47840, transparent 68%);
+  transition: opacity .35s ease; pointer-events: none;
+}
+@container salon (width < 760px) {
+  .salon-table .kabbo-seat--opponent .bot-tag { display: none; }
+  .salon-table .kabbo-seat--opponent .kabbo-seat__header { gap: 2px; }
+}
+@container salon (aspect-ratio < 1/1) {
+  .salon-table .kabbo-seat--opponent .kabbo-hand:not(:has(.kabbo-slot--penalty)) .kabbo-slot--base {
+    --pad: clamp(6px, 1.8cqw, 8px);
+  }
+  .salon-table .kabbo-seat--opponent:not(:has(.kabbo-slot--penalty)) .kabbo-seat__header {
+    bottom: calc(100% - 6px);
+  }
+}
+@container salon (aspect-ratio >= 1/1) and (min-height: 650px) {
+  .salon-table.kabbo-table .kabbo-tray {
+    --opp-w: clamp(46px, 6.4cqh, 74px); --opp-h: clamp(46px, 6.2cqh, 72px);
+  }
+}
+.salon .table-activity span.burst-flash {
+  background: linear-gradient(95deg,#ffe4a2,#ffc572);
+  color: #351b10; font-weight: 700; text-shadow: none; border-color: #fff1ba;
+  box-shadow: 0 3px 16px #100b07a0;
+}
+.salon .decision-dock__actions > button.call-kabbo:has(.call-time) {
+  color: #291606; background: linear-gradient(#ffedbd,#e6ac51); border-color: #fff2cd;
+  gap: 5px; font-size: clamp(13px,2.4vw,18px); padding-inline: 5px;
+}
+.call-time { font: 700 12px/1.5 var(--font-ui); font-variant-numeric: tabular-nums;
+  border-radius: 12px; background: #592410; color: #fff4d4; padding: 1px 6px; }
+@media (max-width: 390px) { .call-kabbo:has(.call-time) svg { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion=true]) .burst-seat .kabbo-hand__base-grid {
+    animation: burst-gold .82s ease-out;
+  }
+  html:not([data-reduced-motion=true]) .burst-flash { animation: burst-arrive .34s ease-out; }
+  html:not([data-reduced-motion=true]) .call-kabbo:has(.call-time) { animation: decision-glow 1s ease-out 3; }
+}
+@keyframes burst-gold {
+  0%,100% { filter: none; }
+  25% { filter: brightness(1.45) drop-shadow(0 0 12px #ffd076); }
+}
+@keyframes burst-arrive { from { opacity: .35; translate: 0 -6px; } }
+@keyframes decision-glow { 40% { box-shadow: 0 0 14px #ffbe5870; } }

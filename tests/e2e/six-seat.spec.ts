@@ -8,6 +8,7 @@ test('six seats keep their cards on the felt and the local hand anchored through
   await page.getByLabel('Bot opponents').selectOption('5');
   await page.getByRole('button', { name: 'Play vs bots' }).click();
   await expect(page.locator('.bot-seat')).toHaveCount(5);
+  await expect(page.locator('.bot-seat .avatar-cast:visible')).toHaveCount(5);
   await page.getByRole('button', { name: 'Peek done' }).click();
   const draw = page.getByRole('button', { name: 'Draw', exact: true });
   await expect(draw).toBeEnabled({ timeout: 8000 });
@@ -42,6 +43,9 @@ test('six seats keep their cards on the felt and the local hand anchored through
     }
   }
   await page.getByRole('button', { name: 'Discard drawn' }).click();
+  const call = page.getByRole('button', { name: 'Call Kabbo', exact: true });
+  await expect(call.locator('.call-time')).toHaveText(/^[1-3]s$/);
+  await expect(call).toBeEnabled();
   await expect(page.locator('.kabbo-pile--discard .kabbo-card--face')).toHaveCSS('opacity', '1');
   await expect(page.getByTestId('pending-draw')).toHaveCount(0);
 });

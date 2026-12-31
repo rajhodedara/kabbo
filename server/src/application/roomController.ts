@@ -549,7 +549,9 @@ export class RoomController {
         : undefined;
       let moveCue: TableMove | null = null;
       if (command && 'playerId' in command &&
-          (command.type === 'KING_SWAP' || command.type === 'EXCHANGE_DRAWN' || this.bots.has(command.playerId))) {
+          (command.type === 'KING_SWAP' || command.type === 'EXCHANGE_DRAWN' ||
+           command.type === 'CALL_KABBO' || (command.type === 'BURST_ATTEMPT' && reason === 'OK') ||
+           this.bots.has(command.playerId))) {
         moveCue = describeTableMove(command, {
           viewerId: command.playerId,
           myPendingPower: prevState.pendingPower,

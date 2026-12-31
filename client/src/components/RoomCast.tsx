@@ -176,8 +176,12 @@ function Ensemble({ wide, seats, active = -1, actor = -1, other = -1, move }: Om
           react(i, cast === 2 ? -.85 : -1.5, 710 + delay, delay, Math.sign(source-x)*.85);
         });
       } else if (move.kind === 'miss') react(actor, 2.35, 1200);
-      else if (move.kind === 'burst') react(actor, -1.85, 610);
-      else if (move.kind === 'kingSwap') {
+      else if (move.kind === 'burst') {
+        faces.forEach((_, i) => {
+          if (i === actor) react(i, -1.85, 610);
+          else react(i, .85, 720, 90 + i * 50, i % 2 ? -.42 : .42);
+        });
+      } else if (move.kind === 'kingSwap') {
         react(actor, 1.4, 780);
         react(other, -1.65, 920, 220);
       } else if (move.kind === 'exchange' || move.kind === 'discard') react(actor, 1.1, 730, 80);
@@ -188,6 +192,13 @@ function Ensemble({ wide, seats, active = -1, actor = -1, other = -1, move }: Om
   return (
     <div className="room-cast" aria-hidden="true" ref={root}>
       <WindowGlass wide={wide} seats={seats} />
+      {faces.map(([x, y, right, bottom], i) => (
+        <div key={'light-' + i} className="seat-light" style={{
+          left: ((x + right) / 2) / (wide ? 1500 : 680) * 100 + '%',
+          top: ((y + bottom) / 2) / (wide ? 938 : 1360) * 100 + '%',
+          opacity: active === i ? 1 : 0,
+        }} />
+      ))}
       {faces.map((eyes, i) => <Face key={i} wide={wide} eyes={eyes} cast={portraitIndex(seats-1,i)} />)}
       <div className="lamp-spill" />
       <div className="lamp-spill lamp-spill--right" />

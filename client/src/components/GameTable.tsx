@@ -1,4 +1,5 @@
 import { RoomCast, roomArt } from './RoomCast';
+import { PlayerAvatar, portraitIndex } from './PlayerAvatar';
 import React from 'react';
 import type { Card, ActiveInspection, TableMove } from '@kabbo/shared';
 import { PlayerHand, TableSlot } from './PlayerHand';
@@ -110,6 +111,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           'kabbo-seat',
           'kabbo-seat--local',
           isLocalActive ? 'kabbo-seat--active' : '',
+          highlightedMove?.kind === 'burst' && highlightedMove.actor === localSeat.playerId ? 'burst-seat' : '',
           localSeat.abandoned ? 'kabbo-seat--abandoned' : '',
           !localSeat.connected ? 'kabbo-seat--disconnected' : '',
         ]
@@ -208,6 +210,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         'kabbo-seat',
                         'kabbo-seat--opponent',
                         isActive ? 'kabbo-seat--active' : '',
+                        highlightedMove?.kind === 'burst' && highlightedMove.actor === seat.playerId ? 'burst-seat' : '',
                         seat.isBot ? 'bot-seat' : '',
                         seat.abandoned ? 'kabbo-seat--abandoned' : '',
                         !seat.connected ? 'kabbo-seat--disconnected' : '',
@@ -217,6 +220,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                       aria-label={`${seat.nickname} (${statusText}${isActive ? ', active turn' : ''})`}
                     >
                       <header className="kabbo-seat__header">
+                        <PlayerAvatar position={portraitIndex(opponents.length, opponents.indexOf(seat))} />
                         <span className="kabbo-seat__name" title={seat.nickname}>
                           {seat.nickname}
                         </span>
