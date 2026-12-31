@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, Layers, Repeat2, Sparkles, Spade, Zap, AlertTriangle } from 'lucide-react';
 import { PlayingCard } from './PlayingCard';
+import '../styles/howToPlay.css';
 
 export interface HowToPlayModalProps {
   open: boolean;

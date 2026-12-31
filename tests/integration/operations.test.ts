@@ -19,6 +19,7 @@ beforeEach(async () => {
   await mkdir(join(root, 'assets'));
   await writeFile(join(root, 'index.html'), '<title>Kabbo</title>');
   await writeFile(join(root, 'assets', 'app-test.js'), 'console.log("Kabbo")');
+  await writeFile(join(root, 'salon-3.webp'), 'room');
   await writeFile(join(root, 'assets', 'app-test.js.map'), 'source map');
   await writeFile(join(root, '.env'), 'private');
   server = await startKabboServer(0, {
@@ -133,4 +134,23 @@ it('emits only timestamp and event fields in operational logs', () => {
       expect(JSON.parse(line)).toEqual({ time: expect.any(String), event });
     });
   }
+});
+
+it('serves the same bundle over Brotli, gzip and identity, with matching HEAD lengths', async () => {
+  const url = base + '/assets/app-test.js';
+  for (const [accept, encoding] of [['gzip, br', 'br'], ['br;q=0, gzip', 'gzip'], ['identity', null]] as const) {
+    const headers = { 'Accept-Encoding': accept };
+    const response = await fetch(url, { headers });
+    expect(response.headers.get('content-encoding')).toBe(encoding);
+    expect(response.headers.get('vary')).toBe('Accept-Encoding');
+    expect(response.headers.get('cache-control')).toContain('immutable');
+    expect(await response.text()).toBe('console.log("Kabbo")');
+    const head = await fetch(url, { headers, method: 'HEAD' });
+    expect(head.headers.get('content-length')).toBe(response.headers.get('content-length'));
+    expect(head.headers.get('content-encoding')).toBe(encoding);
+  }
+  expect((await fetch(base)).headers.get('cache-control')).toBe('no-cache');
+  const art = await fetch(base + '/salon-3.webp');
+  expect(art.headers.get('cache-control')).toBe('private, max-age=300');
+  expect(art.headers.get('content-encoding')).toBeNull();
 });

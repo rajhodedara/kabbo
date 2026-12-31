@@ -1,3 +1,4 @@
+import { RoomCast, roomArt } from './RoomCast';
 import React, { useEffect, useState } from 'react';
 import type { MatchResults, ProjectedGameState } from '@kabbo/shared';
 import { formatCardLabel } from '../state/view';
@@ -6,6 +7,7 @@ import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
 import { TableIdentity } from './TableIdentity';
 
 export interface ResultsScreenProps {
+  soundButton: React.ReactNode;
   results: MatchResults;
   state: ProjectedGameState;
   onOptInRematch: () => void;
@@ -18,6 +20,7 @@ export interface ResultsScreenProps {
 }
 
 export const ResultsScreen: React.FC<ResultsScreenProps> = ({
+  soundButton,
   results,
   state,
   onOptInRematch,
@@ -36,7 +39,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
       return;
     }
     setRevealDone(false);
-    const totalMs = Math.min(3600, Math.max(900, results.players.length * 420));
+    const totalMs = 500 + results.players.length * 85;
     const timer = setTimeout(() => setRevealDone(true), totalMs);
     return () => clearTimeout(timer);
   }, [state.matchId, results.players.length, reducedMotion]);
@@ -49,7 +52,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
   const me = state.players.find((p) => p.id === state.viewerId);
   const optedIn = state.rematchOptIns.includes(state.viewerId);
   const livePlayers = state.players.filter((p) => !p.abandoned);
-  const avatarMap = assignTableAvatars(state.players);
+  const avatarMap = assignTableAvatars(state.players, state.viewerId);
   const eligible = livePlayers.filter(
     (p) => p.connected && p.ready && state.rematchOptIns.includes(p.id),
   );
@@ -60,10 +63,12 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
     eligibleHost?.id === state.viewerId || (!eligibleHost && me?.isHost);
 
   return (
-    <div className="kabbo-page" data-testid="results">
+    <div className="kabbo-page" style={roomArt(state.players.length)} data-testid="results">
+      <RoomCast reduced={reducedMotion} seats={state.players.length} />
       <div className="results-panel">
         <header className="kabbo-header-bar">
           <TableIdentity caption={'Private table · ' + state.roomCode} />
+          {soundButton}
           {!revealDone && (
             <button type="button" className="kabbo-btn" onClick={() => setRevealDone(true)}>
               Skip reveal
@@ -71,13 +76,18 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
           )}
         </header>
         <section className="results-hero" aria-label="Match outcome">
+          {winners.length > 0 && (
+            <div className="winner-image">
+              {winners.map(p => <PlayerAvatar key={p.playerId} position={avatarMap.get(p.playerId)} />)}
+            </div>
+          )}
           <h1 data-testid="results-outcome">
             {results.outcome === 'NO_WINNER'
               ? 'Until next time.'
               : results.outcome === 'FORFEIT'
                 ? 'Forfeit win · ' + winners.map((p) => p.nickname).join(', ')
                 : winners.length > 1
-                  ? 'Great minds tie alike.'
+                  ? 'A tie at the table.'
                   : (winners[0]?.nickname ?? 'A player') + ' takes the table.'}
           </h1>
           <p>
@@ -101,23 +111,12 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
                 (p.isWinner ? ' results-row--winner' : '') +
                 (revealDone ? '' : ' kabbo-reveal-item results-row--counting')
               }
-              style={revealDone ? undefined : { animationDelay: idx * 220 + 'ms' }}
+              style={revealDone ? undefined : { animationDelay: idx * 85 + 'ms' }}
             >
               <span className="score-place">{idx + 1}</span>
               <div className="results-hand-col">
                 <div className="kabbo-roster__identity">
-                  <PlayerAvatar
-                    name={p.nickname}
-                    isBot={Boolean(state.players.find((pl) => pl.id === p.playerId)?.isBot)}
-                    variant={
-                      p.playerId === state.viewerId
-                        ? 'local'
-                        : state.players.find((pl) => pl.id === p.playerId)?.isBot
-                          ? 'bot'
-                          : 'human'
-                    }
-                    {...(avatarMap.get(p.playerId) ? { src: avatarMap.get(p.playerId)! } : {})}
-                  />
+                  <PlayerAvatar position={avatarMap.get(p.playerId)} />
                   <strong className="kabbo-roster__name">{p.nickname}</strong>
                   {p.isWinner && <span className="kabbo-badge kabbo-badge--sage">Winner</span>}
                   {p.isCaller && <span className="kabbo-badge kabbo-badge--gold">Kabbo caller</span>}
@@ -135,7 +134,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
                         style={
                           revealDone
                             ? undefined
-                            : { animationDelay: idx * 180 + ci * 40 + 'ms' }
+                            : { animationDelay: idx * 85 + Math.min(ci, 6) * 28 + 'ms' }
                         }
                       >
                         <PlayingCard card={card} occupied />
@@ -169,12 +168,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
               return (
                 <li key={p.id} data-testid={`rematch-player-${p.id}`} className="kabbo-roster__item">
                   <div className="kabbo-roster__identity">
-                    <PlayerAvatar
-                      name={p.nickname}
-                      isBot={Boolean(p.isBot)}
-                      variant={p.id === state.viewerId ? 'local' : p.isBot ? 'bot' : 'human'}
-                      {...(avatarMap.get(p.id) ? { src: avatarMap.get(p.id)! } : {})}
-                    />
+                    <PlayerAvatar position={avatarMap.get(p.id)} />
                     <span className="kabbo-roster__name">{p.nickname}</span>
                   </div>
                   <div className="kabbo-roster__badges">

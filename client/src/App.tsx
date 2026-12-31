@@ -1,5 +1,5 @@
 import type { TableMove } from '@kabbo/shared';
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Volume2, VolumeX, Timer, Spade, CircleHelp, LogOut } from 'lucide-react';
 import { formatCardLabel } from './state/view';
 import { useGameSession } from './state/useGameSession';
@@ -12,26 +12,22 @@ import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
 import { TableActivity } from './components/TableActivity';
-import { ResultsScreen } from './components/ResultsScreen';
-import { HowToPlayModal } from './components/HowToPlayModal';
+import { LazyHowToPlayModal } from './components/LazyHowToPlayModal';
 import { PlayingCard } from './components/PlayingCard';
 import { useReducedMotion } from './state/preferences';
 import { TableIdentity } from './components/TableIdentity';
 import { useTableEffects } from './motion/waapi';
 import { useTableAudio } from './motion/audio';
 
+const ResultsScreen = React.lazy(() =>
+  import('./components/ResultsScreen').then((m) => ({ default: m.ResultsScreen })),
+);
+
 export const App: React.FC = () => {
   const [reducedMotion, setReducedMotion] = useReducedMotion();
   const [howToOpen, setHowToOpen] = useState<boolean>(false);
   const { audio, muted, toggleSound } = useTableAudio();
-
-  const session = useGameSession({
-    onAcceptedAction: (action) => {
-      if (action.type === 'PEEK_DONE' || action.type === 'END_TURN') {
-        audio.chip();
-      }
-    },
-  });
+  const session = useGameSession();
 
   const {
     state,
@@ -71,11 +67,39 @@ export const App: React.FC = () => {
     const timer = window.setTimeout(() => setCardChange(null), 1800);
     return () => window.clearTimeout(timer);
   }, [cardChange]);
+  const activeSeats = state && state.phase !== 'LOBBY' && state.phase !== 'ENDED' ? state.players.length : 0;
+  React.useEffect(() => {
+    if (!activeSeats) return;
+    for (const src of [
+      '/salon-crane.webp',
+      '/salon-deck.webp',
+      '/salon-back.webp',
+    ]) {
+      const img = new Image();
+      img.src = src;
+      void img.decode?.().catch(() => {});
+    }
+  }, [activeSeats]);
   useTableEffects(state, isConnected && !isTabHidden, reducedMotion, audio);
+
+  const soundButton = (
+    <button
+      type="button" data-audio-toggle
+      className="kabbo-btn kabbo-btn--ghost sound-switch"
+      aria-label="Sound effects"
+      aria-pressed={!muted}
+      title={muted ? 'Enable sounds' : 'Mute sounds'}
+      onClick={toggleSound}
+    >
+      {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+    </button>
+  );
 
   if (!state) {
     return (
       <HomeScreen
+        soundButton={soundButton}
+        onPeek={() => audio.card('peek', .12)}
         onCreateRoom={createRoom}
         onJoinRoom={joinRoom}
         error={error}
@@ -110,17 +134,20 @@ export const App: React.FC = () => {
 
   if (state.phase === 'ENDED' && state.results) {
     return (
-      <ResultsScreen
-        results={state.results}
-        state={state}
-        onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
-        onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
-        onStartRematch={() => sendAction({ type: 'START_MATCH' })}
-        onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
-        onLeaveRoom={() => void leaveRoom()}
-        feedback={feedback}
-        reducedMotion={reducedMotion}
-      />
+      <Suspense fallback={<main role="status" style={{ textAlign: 'center', paddingTop: '42dvh' }}>Loading results…</main>}>
+        <ResultsScreen
+          soundButton={soundButton}
+          results={state.results}
+          state={state}
+          onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
+          onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
+          onStartRematch={() => sendAction({ type: 'START_MATCH' })}
+          onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
+          onLeaveRoom={() => void leaveRoom()}
+          feedback={feedback}
+          reducedMotion={reducedMotion}
+        />
+      </Suspense>
     );
   }
 
@@ -136,6 +163,16 @@ export const App: React.FC = () => {
   };
 
   const view = deriveTableView(state, tableClock, feedback);
+  const clockSeconds = view.deadline ? null : view.turnSecondsLeft;
+  const choosingDraw = view.visiblePendingDraw && !view.transferPending;
+  const waitingForTransfer = state.pendingTransfer && !view.isTransferGiver;
+  const kingDecision = !view.transferPending && state.myPendingPower?.stage === 'KING_DECISION';
+  const instruction = choosingDraw
+    ? { lead: 'Your move', support: 'Tap a card to swap' }
+    : kingDecision
+      ? { lead: 'King swap', support: 'Tap one of your cards to swap, or skip' }
+      : view.tableInstruction;
+  const showSalonSupport = Boolean(choosingDraw || view.isTransferGiver || state.myPendingPower);
   const liveMove = clockCertain && estimatedServerUpperMs !== null &&
     estimatedServerUpperMs - (state.moveCue ? state.serverNowMs : cardChange?.at ?? 0) < 1800
     ? state.moveCue ?? cardChange?.move ?? null : null;
@@ -148,20 +185,11 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="play-room">
+    <div className="play-room salon">
       <header className="room-header room-header--play" data-testid="hud">
-        <TableIdentity caption={`Room ${state.roomCode}`} />
+        <TableIdentity caption={`Room ${state.roomCode}${view.me ? ' · ' + view.me.nickname : ''}`} />
         <div className="room-header__tools">
-          <button
-            type="button"
-            className="kabbo-btn kabbo-btn--ghost sound-switch"
-            aria-label="Sound effects"
-            aria-pressed={!muted}
-            title={muted ? 'Enable sounds' : 'Mute sounds'}
-            onClick={toggleSound}
-          >
-            {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
-          </button>
+          {soundButton}
           <span
             className={
               isConnected && clockSnap.status === 'synced'
@@ -215,6 +243,7 @@ export const App: React.FC = () => {
       <TableActivity key={`${bindingGeneration}-${state.matchId}`} state={state} move={liveMove} />
       <main className="play-room__surface">
         <GameTable
+          animateCast={!reducedMotion && isConnected && !isTabHidden}
           highlightedMove={liveMove}
           canDraw={view.canDraw}
           onDraw={() => sendAction({ type: 'DRAW' })}
@@ -224,9 +253,35 @@ export const App: React.FC = () => {
               <span className="table-message__turn" data-testid="turn-player">
                 {state.currentTurnPlayerId ? `Turn: ${view.activeName ?? 'Player'}` : 'At the table'}
               </span>
-              <strong aria-live="polite">{view.tableInstruction.lead}</strong>
-              <span>{view.tableInstruction.support}</span>
+              {clockSeconds != null && (
+                <span
+                  className={`salon-clock${clockSeconds <= 5 ? ' salon-clock--urgent' : ''}`}
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 80 22" fill="none" stroke="currentColor">
+                    <path d="M2 20 Q40 -15 78 20" strokeWidth="2" opacity=".4" />
+                    <path d="M2 20 Q40 -15 78 20" strokeWidth="2" pathLength="1"
+                      strokeDasharray={Math.min(1, clockSeconds / 30) + ' 1'} />
+                  </svg>
+                  {clockSeconds}s
+                </span>
+              )}
+              <strong aria-live="polite">
+                {waitingForTransfer ? 'Transfer pending' : instruction.lead}
+              </strong>
+              <span className={showSalonSupport ? 'swap-hint' : undefined}>
+                {instruction.support}
+              </span>
               <div className="table-center__events">
+                {clockSeconds != null && (state.kabboCallerId || state.opportunity) && (
+                  <span
+                    className={`table-countdown table-countdown--inline${clockSeconds <= 5 ? ' table-countdown--urgent' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <Timer size={13} aria-hidden="true" />
+                    {clockSeconds}s
+                  </span>
+                )}
                 {view.deadline && (
                   <span
                     className={`table-countdown${view.deadline.seconds <= 5 ? ' table-countdown--urgent' : ''}`}
@@ -262,7 +317,7 @@ export const App: React.FC = () => {
                 )}
                 {state.pendingTransfer && (
                   <span
-                    className="table-event table-event--warning"
+                    className="kabbo-sr-only"
                     data-testid="transfer-status"
                   >
                     {view.isTransferGiver ? 'Transfer required: pick an own card' : 'Transfer pending'}
@@ -333,9 +388,10 @@ export const App: React.FC = () => {
                   type="button"
                   className="kabbo-hud__btn"
                   disabled={!view.canDiscardDrawn}
+                  aria-label="Discard drawn"
                   onClick={() => sendAction({ type: 'DISCARD_DRAWN' })}
                 >
-                  Discard drawn
+                  Discard
                 </button>
                 {view.isUsablePowerCard && (
                   <button
@@ -401,7 +457,7 @@ export const App: React.FC = () => {
         </footer>
       )}
 
-      <HowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <LazyHowToPlayModal open={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>
   );
 };

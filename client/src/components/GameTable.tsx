@@ -1,8 +1,8 @@
+import { RoomCast, roomArt } from './RoomCast';
 import React from 'react';
 import type { Card, ActiveInspection, TableMove } from '@kabbo/shared';
 import { PlayerHand, TableSlot } from './PlayerHand';
 import { PlayingCard } from './PlayingCard';
-import { assignTableAvatars, PlayerAvatar } from './PlayerAvatar';
 
 export interface TableSeat {
   isBot?: boolean;
@@ -14,6 +14,7 @@ export interface TableSeat {
 }
 
 export interface GameTableProps {
+  animateCast?: boolean;
   highlightedMove?: TableMove | null;
   seats: TableSeat[];
   centerContent?: React.ReactNode;
@@ -58,6 +59,7 @@ function seatStatus(seat: TableSeat, isActive: boolean): string {
 }
 
 export const GameTable: React.FC<GameTableProps> = ({
+  animateCast = false,
   highlightedMove = null,
   seats,
   centerContent,
@@ -84,17 +86,24 @@ export const GameTable: React.FC<GameTableProps> = ({
   const localSeat = seats[localIndex]!;
   const opponents = seats.filter((_, offset) => offset !== localIndex);
   const isLocalActive = localSeat.playerId === activePlayerId;
-  const avatarMap = assignTableAvatars(
-    seats.map((s) => ({ id: s.playerId, nickname: s.nickname, isBot: Boolean(s.isBot) })),
-  );
+
 
   return (
     <div
-      className={`kabbo-table kabbo-table--seats-${seats.length}`}
+      className={`kabbo-table salon-table kabbo-table--seats-${seats.length}`}
+      style={roomArt(seats.length)}
       data-testid="game-table"
       role="region"
       aria-label="Kabbo game table"
     >
+      {animateCast && <RoomCast
+        reduced={false}
+        seats={seats.length}
+        active={opponents.findIndex(s => s.playerId === activePlayerId)}
+        actor={opponents.findIndex(s => s.playerId === highlightedMove?.actor)}
+        other={highlightedMove?.kind === 'kingSwap' ? opponents.findIndex(s => s.playerId === highlightedMove.other) : -1}
+        move={highlightedMove}
+      />}
       <div className="kabbo-hero">
       <section
         className={[
@@ -110,11 +119,6 @@ export const GameTable: React.FC<GameTableProps> = ({
         aria-label={seatStatus(localSeat, isLocalActive)}
       >
         <header className="kabbo-seat__header kabbo-seat__header--hero">
-          <PlayerAvatar
-            name={localSeat.nickname}
-            variant="local"
-            {...(avatarMap.get(localSeat.playerId) ? { src: avatarMap.get(localSeat.playerId)! } : {})}
-          />
           <span className="kabbo-hero__identity">
             <span className="kabbo-seat__name" title={localSeat.nickname}>
               {localSeat.nickname}
@@ -173,7 +177,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         <div className="kabbo-opponents" role="group" aria-label="Other players">
           {[0, 1].map((railIndex) => {
-            const half = Math.ceil(opponents.length / 2);
+            const half = opponents.length <= 3 ? opponents.length : Math.ceil(opponents.length / 2);
             const railSeats =
               opponents.length === 0
                 ? []
@@ -213,12 +217,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                       aria-label={`${seat.nickname} (${statusText}${isActive ? ', active turn' : ''})`}
                     >
                       <header className="kabbo-seat__header">
-                        <PlayerAvatar
-                          name={seat.nickname}
-                          isBot={Boolean(seat.isBot)}
-                          variant={seat.isBot ? 'bot' : 'human'}
-                          {...(avatarMap.get(seat.playerId) ? { src: avatarMap.get(seat.playerId)! } : {})}
-                        />
                         <span className="kabbo-seat__name" title={seat.nickname}>
                           {seat.nickname}
                         </span>
@@ -283,6 +281,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 disabled={!canDraw}
                 onClick={onDraw}
                 className="kabbo-pile kabbo-pile--draw"
+                style={{ '--stack-depth': Math.ceil(drawCount / 6) + 'px' } as React.CSSProperties}
                 data-testid="table-draw-pile"
               >
                 <PlayingCard occupied={drawCount > 0} />
