@@ -10,8 +10,7 @@ export interface ResultsScreenProps {
   soundButton: React.ReactNode;
   results: MatchResults;
   state: ProjectedGameState;
-  onOptInRematch: () => void;
-  onToggleReady: (ready: boolean) => void;
+  onPlayAgain: () => void;
   onStartRematch: () => void;
   onReturnToLobby: () => void;
   onLeaveRoom: () => void;
@@ -23,8 +22,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
   soundButton,
   results,
   state,
-  onOptInRematch,
-  onToggleReady,
+  onPlayAgain,
   onStartRematch,
   onReturnToLobby,
   onLeaveRoom,
@@ -46,6 +44,9 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
 
   const sortedPlayers = [...results.players].sort((a, b) => a.score - b.score);
   const winners = sortedPlayers.filter((p) => p.isWinner);
+  const places = sortedPlayers.map((player, index) => (results.outcome ?? 'NORMAL') === 'NORMAL'
+    ? sortedPlayers.findIndex((entry) => entry.score === player.score) + 1
+    : index + 1);
   const winningScore = winners[0]?.score;
   const scoreSummary = winningScore === undefined ? 'No score recorded.'
     : `${winners.map(p => p.nickname).join(' and ')} ${winners.length === 1 ? 'wins' : 'tie'} with ${winningScore} ${Math.abs(winningScore) === 1 ? 'point' : 'points'}. Lowest score wins.`;
@@ -59,6 +60,10 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
   const eligibleHost = eligible.find((p) => p.isHost) ?? eligible.find(p => !p.isBot) ?? null;
   const canStartRematch = eligible.length >= 2 && eligibleHost?.id === state.viewerId &&
     livePlayers.every(p => !p.isBot || eligible.includes(p));
+  const excluded = livePlayers.filter((p) => state.rematchOptIns.includes(p.id) && !eligible.includes(p));
+  const exclusionWarning = canStartRematch && excluded.length > 0
+    ? `Starting now will leave out ${excluded.map((p) => p.nickname).join(', ')}.`
+    : null;
   const isStartAuthority =
     eligibleHost?.id === state.viewerId || (!eligibleHost && me?.isHost);
 
@@ -114,7 +119,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
               }
               style={revealDone ? undefined : { animationDelay: idx * 85 + 'ms' }}
             >
-              <span className="score-place">{idx + 1}</span>
+              <span className="score-place">{places[idx]}</span>
               <div className="results-hand-col">
                 <div className="kabbo-roster__identity">
                   <PlayerAvatar position={avatarMap.get(p.playerId)} />
@@ -182,14 +187,9 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
                       {p.isBot ? 'Bot' : p.connected ? 'Online' : 'Offline'}
                     </span>
                     <span
-                      className={`kabbo-badge${pOpted ? ' kabbo-badge--sage' : ' kabbo-badge--pending'}`}
+                      className={`kabbo-badge${pOpted && p.ready ? ' kabbo-badge--sage' : ' kabbo-badge--pending'}`}
                     >
-                      {pOpted ? 'Opted in' : 'Not opted in'}
-                    </span>
-                    <span
-                      className={`kabbo-badge${p.ready ? ' kabbo-badge--sage' : ' kabbo-badge--pending'}`}
-                    >
-                      {p.ready ? 'Ready' : 'Not ready'}
+                      {pOpted ? (p.ready ? 'Ready to play again' : 'Opted in � Not ready') : 'Undecided'}
                     </span>
                   </div>
                 </li>
@@ -198,36 +198,34 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
           </ul>
 
           <p className="results-panel-subtitle" role="status">
-            {!optedIn ? 'Opt in and mark Ready to play another hand.'
-              : !me?.ready ? 'You’re in. Mark Ready when you want to play.'
-              : eligible.length < 2 ? 'Waiting for one more player to opt in and mark Ready.'
+            {!optedIn || !me?.ready ? 'Choose Play again when you’re ready.'
+              : eligible.length < 2 ? 'Waiting for one more player to join the rematch.'
               : canStartRematch ? `You can deal again with ${eligible.length} players.`
               : `Waiting for ${eligibleHost?.nickname ?? 'the host'} to deal again.`}
           </p>
+          {exclusionWarning && (
+            <p id="rematch-exclusion" role="status" className="kabbo-notice kabbo-notice--info">
+              {exclusionWarning}
+            </p>
+          )}
           <div className="kabbo-actions-row">
-            {!optedIn ? (
-              <button type="button" className="kabbo-btn kabbo-btn--primary" onClick={onOptInRematch}>
-                Opt in to rematch
-              </button>
-            ) : (
-              <button type="button" className="kabbo-btn" onClick={onReturnToLobby}>
-                Withdraw rematch
-              </button>
-            )}
             {me && !me.abandoned && (
-              <button
-                type="button"
-                className="kabbo-btn"
-                onClick={() => onToggleReady(!me.ready)}
-              >
-                {me.ready ? 'Unready' : 'Ready'}
-              </button>
+              optedIn && me.ready ? (
+                <button type="button" className="kabbo-btn" onClick={onReturnToLobby}>
+                  Withdraw rematch
+                </button>
+              ) : (
+                <button type="button" className="kabbo-btn kabbo-btn--primary" onClick={onPlayAgain}>
+                  Play again
+                </button>
+              )
             )}
             {isStartAuthority && (
               <button
                 type="button"
                 className="kabbo-btn kabbo-btn--primary"
                 disabled={!canStartRematch}
+                aria-describedby={exclusionWarning ? "rematch-exclusion" : undefined}
                 onClick={onStartRematch}
               >
                 Start rematch

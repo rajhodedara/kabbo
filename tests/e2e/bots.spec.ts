@@ -23,8 +23,7 @@ test('one human can deal, play a full turn, finish against bots and rematch', as
   await page.getByRole('button', { name: 'Call Kabbo' }).click();
   await expect(page.getByTestId('results')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.results-row')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Opt in to rematch' }).click();
-  await page.getByRole('button', { name: 'Ready', exact: true }).click();
+  await page.getByRole('button', { name: 'Play again' }).click();
   await page.getByRole('button', { name: 'Start rematch' }).click();
   await expect(page.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK');
   await expect(activity).toBeEmpty();

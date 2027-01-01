@@ -121,18 +121,12 @@ test.describe('R3 client & multiplayer completion', () => {
       await expect(p2.getByTestId('results')).toBeVisible({ timeout: 8000 });
       await expect(p3.getByTestId('results')).toBeVisible({ timeout: 8000 });
 
-      // Rematch: Alice (former host) opts in then withdraws; Bob and Charlie opt in and freshly mark Ready
-      await p1.getByRole('button', { name: 'Opt in to rematch' }).click();
+      // Rematch: Alice (former host) opts in then withdraws; Bob and Charlie choose Play again
+      await p1.getByRole('button', { name: 'Play again' }).click();
       await p1.getByRole('button', { name: 'Withdraw rematch' }).click();
 
-      await p2.getByRole('button', { name: 'Opt in to rematch' }).click();
-      await p3.getByRole('button', { name: 'Opt in to rematch' }).click();
-      // Opt-in alone must not enable Start rematch without fresh readiness
-      await expect(p1.getByRole('button', { name: 'Start rematch' })).toBeDisabled();
-      await expect(p2.getByRole('button', { name: 'Start rematch' })).toHaveCount(0);
-      await p2.getByRole('button', { name: 'Ready' }).click();
-      await p3.getByRole('button', { name: 'Ready' }).click();
-
+      await p2.getByRole('button', { name: 'Play again' }).click();
+      await p3.getByRole('button', { name: 'Play again' }).click();
       // Bob is now earliest eligible participant -> Start rematch button becomes enabled for Bob
       await expect(p2.getByRole('button', { name: 'Start rematch' })).toBeEnabled({ timeout: 5000 });
       await p2.getByRole('button', { name: 'Start rematch' }).click();

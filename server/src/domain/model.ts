@@ -117,7 +117,7 @@ export type Command =
   | { type: 'KING_SWAP'; playerId: string; ownSlotIndex: number }
   | { type: 'KING_SKIP'; playerId: string }
   | { type: 'LEAVE_ROOM'; playerId: string }
-  | { type: 'OPT_IN_REMATCH'; playerId: string }
+  | { type: 'OPT_IN_REMATCH'; ready?: boolean; playerId: string }
   | { type: 'RETURN_TO_LOBBY'; playerId: string }
   | { type: 'ADVANCE_DEADLINES' };
 

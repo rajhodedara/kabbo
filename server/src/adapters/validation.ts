@@ -64,7 +64,7 @@ export const clientActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('KING_SWAP'), ownSlotIndex: z.number().int().min(0) }).strict(),
   z.object({ type: z.literal('KING_SKIP') }).strict(),
   z.object({ type: z.literal('LEAVE_ROOM') }).strict(),
-  z.object({ type: z.literal('OPT_IN_REMATCH') }).strict(),
+  z.object({ type: z.literal('OPT_IN_REMATCH'), ready: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('RETURN_TO_LOBBY') }).strict(),
 ]);
 

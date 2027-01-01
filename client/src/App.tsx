@@ -136,8 +136,7 @@ export const App: React.FC = () => {
         soundButton={soundButton}
         results={state.results}
         state={state}
-        onOptInRematch={() => sendAction({ type: 'OPT_IN_REMATCH' })}
-        onToggleReady={(ready) => sendAction({ type: 'SET_READY', ready })}
+        onPlayAgain={() => sendAction({ type: 'OPT_IN_REMATCH', ready: true })}
         onStartRematch={() => sendAction({ type: 'START_MATCH' })}
         onReturnToLobby={() => sendAction({ type: 'RETURN_TO_LOBBY' })}
         onLeaveRoom={() => void leaveRoom()}

@@ -18,7 +18,7 @@ export type ClientAction =
   | { type: 'KING_SWAP'; ownSlotIndex: number }
   | { type: 'KING_SKIP' }
   | { type: 'LEAVE_ROOM' }
-  | { type: 'OPT_IN_REMATCH' }
+  | { type: 'OPT_IN_REMATCH'; ready?: boolean | undefined }
   | { type: 'RETURN_TO_LOBBY' };
 
 export interface ActionEnvelope {

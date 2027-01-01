@@ -104,7 +104,7 @@ describe('M4 unified action policy', () => {
     const transfer = makeState({
       pendingTransfer: { transferId: 't1', giverId: 'p2', receiverId: 'p1', targetSlotIndex: 0, deadlineMs: 25_000 },
     });
-    for (const [state, lead] of [[king, 'King swap'], [draw, 'Your move'], [transfer, 'Transfer pending']] as const) {
+    for (const [state, lead] of [[king, 'King swap'], [draw, 'Queen power available'], [transfer, 'Transfer pending']] as const) {
       expect(deriveTableView(state, makeClock({ isConnected: false }), null).tableInstruction.lead).toBe('Reconnecting…');
       expect(deriveTableView(state, makeClock({ clockCertain: false }), null).tableInstruction.lead).toBe('Waiting for sync');
       expect(deriveTableView(state, makeClock(), null).tableInstruction.lead).toBe(lead);

@@ -522,3 +522,27 @@
 }
 @keyframes burst-arrive { from { opacity: .35; translate: 0 -6px; } }
 @keyframes decision-glow { 40% { box-shadow: 0 0 14px #ffbe5870; } }
+
+/* Let power targets fill more of their existing touch areas. */
+.salon-table:has(.seat-hint--opponents) .kabbo-seat--opponent .kabbo-slot--base.kabbo-slot--targetable {
+  --pad: 2px;
+}
+.salon-table:has(.seat-hint--opponents) .kabbo-seat--opponent .kabbo-slot--targetable .kabbo-card--back {
+  scale: 1.08;
+}
+.salon-table:has(.seat-hint--opponents) .kabbo-seat--opponent .kabbo-slot--targetable:focus-visible .kabbo-card {
+  box-shadow: 0 0 0 2px #fff0c9, 0 0 12px #edbe7a99;
+}
+.salon-table .kabbo-seat--active .kabbo-seat__turn-pill {
+  background: #f3ca8c;
+  color: #211716;
+  box-shadow: 0 0 0 1px #ffdf9c, 0 0 8px #dfac5b99;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion=true]) .salon-table .kabbo-seat--active .kabbo-seat__turn-pill {
+    animation: kabbo-turn-glow 1.2s ease-in-out 3;
+  }
+}
+@keyframes kabbo-turn-glow {
+  50% { box-shadow: 0 0 0 2px #ffdf9c, 0 0 13px #ffbc60cc; }
+}

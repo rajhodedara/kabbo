@@ -705,7 +705,7 @@ export class RoomController {
       case 'LEAVE_ROOM':
         return { type: 'LEAVE_ROOM', playerId };
       case 'OPT_IN_REMATCH':
-        return { type: 'OPT_IN_REMATCH', playerId };
+        return { type: 'OPT_IN_REMATCH', playerId, ...(a.ready !== undefined ? { ready: a.ready } : {}) };
       case 'RETURN_TO_LOBBY':
         return { type: 'RETURN_TO_LOBBY', playerId };
     }

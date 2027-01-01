@@ -182,10 +182,8 @@ test('M10 automated playtest dry-run (docs/playtest.md) — NOT human usability 
 
     // 12. Rematch opt-in, ready, and start match 2
     s = now();
-    await p1.getByRole('button', { name: 'Opt in to rematch' }).click();
-    await p2.getByRole('button', { name: 'Opt in to rematch' }).click();
-    await p1.getByRole('button', { name: 'Ready', exact: true }).click();
-    await p2.getByRole('button', { name: 'Ready', exact: true }).click();
+    await p1.getByRole('button', { name: 'Play again' }).click();
+    await p2.getByRole('button', { name: 'Play again' }).click();
     await expect(p1.getByRole('button', { name: 'Start rematch' })).toBeEnabled({ timeout: 8000 });
     await p1.getByRole('button', { name: 'Start rematch' }).click();
     await expect(p1.getByTestId('phase-label')).toHaveText('Phase: INITIAL_PEEK', { timeout: 8000 });

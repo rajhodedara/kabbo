@@ -584,7 +584,7 @@ export function apply(
     }
 
     case 'OPT_IN_REMATCH': {
-      result = handleOptInRematch(settled, command.playerId);
+      result = handleOptInRematch(settled, command.playerId, command.ready);
       break;
     }
 

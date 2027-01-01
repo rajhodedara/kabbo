@@ -92,9 +92,14 @@ describe('M6 rematch & return-to-lobby', () => {
     expect(optInOnlyStart.accepted).toBe(false);
     expect(optInOnlyStart.reason).toBe('MIN_PLAYERS_REQUIRED');
 
-    // Fresh readiness from p2 and p3
-    await ctrl.enqueueAction('s2', { requestId: randomUUID(), matchId: 1, actionSeq: 7, action: { type: 'SET_READY', ready: true } });
-    await ctrl.enqueueAction('s3', { requestId: randomUUID(), matchId: 1, actionSeq: 6, action: { type: 'SET_READY', ready: true } });
+    // Play again marks already opted-in players ready in one action.
+    for (const [socket, seq] of [['s2', 7], ['s3', 6]] as const) {
+      const playAgain = await ctrl.enqueueAction(socket, {
+        requestId: randomUUID(), matchId: 1, actionSeq: seq,
+        action: { type: 'OPT_IN_REMATCH', ready: true },
+      });
+      expect(playAgain.accepted).toBe(true);
+    }
 
     // Former host p1 cannot start rematch; p2 (earliest eligible) starts Match 2
     const badStart = await ctrl.enqueueAction('s1', { requestId: randomUUID(), matchId: 1, actionSeq: 8, action: { type: 'START_MATCH' } });

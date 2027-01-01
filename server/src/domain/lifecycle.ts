@@ -354,18 +354,23 @@ export function abandonPlayers(
 export function handleOptInRematch(
   state: InternalGameState,
   playerId: string,
+  ready?: boolean,
 ): Transition {
   if (state.phase !== 'ENDED') return reject(state, 'INVALID_PHASE');
   const player = state.players.find((p) => p.id === playerId && !p.abandoned);
   if (!player) return reject(state, 'UNAUTHORIZED');
-  if (state.rematchOptIns.includes(playerId)) {
+  const optedIn = state.rematchOptIns.includes(playerId);
+  if (optedIn && (ready === undefined || player.ready === ready)) {
     return { state, accepted: true, reason: 'OK', events: [] };
   }
   return {
     state: {
       ...state,
       stateRevision: state.stateRevision + 1,
-      rematchOptIns: [...state.rematchOptIns, playerId],
+      rematchOptIns: optedIn ? state.rematchOptIns : [...state.rematchOptIns, playerId],
+      players: ready === undefined ? state.players : state.players.map((p) =>
+        p.id === playerId ? { ...p, ready } : p,
+      ),
     },
     accepted: true,
     reason: 'OK',

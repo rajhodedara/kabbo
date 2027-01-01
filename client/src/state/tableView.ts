@@ -438,11 +438,20 @@ export function deriveTableView(
         };
       }
       return {
-        lead:
-          state.myPendingPower.powerType === 'JACK'
-            ? 'Look at one of your cards.'
-            : "Look at an opponent's card.",
-        support: 'Tap a highlighted card.',
+        lead: state.myPendingPower.powerType === 'JACK' ? 'Jack power'
+          : state.myPendingPower.powerType === 'QUEEN' ? 'Queen power' : 'King power',
+        support: state.myPendingPower.powerType === 'JACK' ? 'Tap one of your cards to peek privately.'
+          : state.myPendingPower.powerType === 'QUEEN' ? 'Tap an opponent’s card to peek privately.'
+          : 'Peek at an opponent’s card, then swap it with yours or skip.',
+      };
+    }
+    if (visiblePendingDraw && isUsablePowerCard) {
+      const rank = visiblePendingDraw.rank;
+      return {
+        lead: rank === 11 ? 'Jack power available' : rank === 12 ? 'Queen power available' : 'King power available',
+        support: rank === 11 ? 'Use power to peek at your own card.'
+          : rank === 12 ? 'Use power to peek at an opponent’s card.'
+          : 'Use power to peek at an opponent’s card, then swap or skip.',
       };
     }
     if (visiblePendingDraw) {
